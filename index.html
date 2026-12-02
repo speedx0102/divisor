@@ -369,6 +369,10 @@ dialog .panel{background:var(--hoja)}
 .leaflet-container{background:#1A2848;font-family:Barlow,sans-serif}
 .calles-estado{position:absolute;left:10px;bottom:10px;z-index:500;max-width:calc(100% - 20px);background:rgba(11,21,48,.86);color:var(--tinta);border-radius:12px;padding:7px 11px;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px;transition:opacity .3s}
 .calles-estado:empty{opacity:0;pointer-events:none}
+.btn-fondo{border:0;border-radius:12px;background:rgba(11,21,48,.88);color:#fff;font:600 15px Barlow,sans-serif;padding:9px 13px;box-shadow:0 2px 8px rgba(0,0,0,.4);cursor:pointer}
+.leaflet-control-zoom a{width:40px!important;height:40px!important;line-height:40px!important;font-size:22px!important}
+.parte .info .tipo-casa{display:block;font-size:12.5px;white-space:nowrap;margin-top:2px}
+.leyenda-mapa{font-size:12.5px;color:var(--tinta2);margin:4px 0 0}
 .calles-estado .rueda{width:14px;height:14px;border-width:2px}
 .calles-estado button{border:0;background:var(--amarillo);color:#0B1530;border-radius:8px;font-weight:700;padding:4px 8px;cursor:pointer}
 .mapa-nota{margin:-4px 0 0}
@@ -376,7 +380,7 @@ dialog .panel{background:var(--hoja)}
 .parte{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--hoja);border-radius:18px;padding:10px 12px;border:0;margin-bottom:8px}
 .parte:first-child{border-top:0}
 .parte .color{width:44px;height:44px;border-radius:12px;color:#0B1530;font-size:21px}
-.parte .info{width:78px}
+.parte .info{min-width:78px}
 .parte .info b{font-size:26px}
 .parte .info span{font-size:13px}
 .parte .elegir{flex:1;min-width:150px;display:flex;gap:8px}
@@ -562,6 +566,7 @@ dialog .panel{background:var(--hoja)}
   </div>
   <div id="rep-opciones" class="opciones" role="group" aria-label="Formas de cortar"></div>
   <div class="mapa-caja"><div id="mapa" role="img" aria-label="Mapa con las áreas de cada driver"></div><div id="rep-calles" class="calles-estado"></div></div>
+  <p class="leyenda-mapa">● casa &nbsp; ■ edificio / apartamento &nbsp;·&nbsp; acerca con dos dedos para ver las casas</p>
   <p class="mapa-nota" id="mapa-nota"></p>
   <div id="rep-err" class="err hidden"></div>
   <div id="rep-partes"></div>
@@ -1365,7 +1370,106 @@ const Logica = (() => {
     return idx.sort((a, b) => posLado(a) - posLado(b) || (lado[a] - lado[b]) || pr(a) - pr(b) || a - b);
   }
 
+  // ------------------------------------------------ casas vs. edificios / apartamentos
+  // Un paquete es de edificio si la dirección trae número de apartamento (APT, UNIT, #, STE, BLDG…)
+  // o si en el mismo punto exacto del mapa hay varias direcciones distintas (complejo de apartamentos).
+  // Los paquetes del mismo edificio se manejan juntos (un edificio no se parte entre dos drivers).
+  const RX_APT = /\b(apt|apts|apartment|apartments|unit|ste|suite|bldg|building|rm|room|dorm)\b\.?|#\s*[a-z0-9]/i;
+  const textoDir = (i) => Object.keys(i || {}).filter((k) => /addr|street|unit|apt|line/i.test(k) && typeof i[k] === "string").map((k) => i[k]).join(" ");
+  function baseDir(t) {
+    let x = String(t || "").split(",")[0].toUpperCase();
+    x = x.replace(/\b(APT|APTS|APARTMENT|UNIT|STE|SUITE|BLDG|BUILDING|RM|ROOM|DORM)\b\.?\s*#?\s*[A-Z0-9-]*/g, " ").replace(/#\s*[A-Z0-9-]+/g, " ");
+    return x.replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function edificios(items) {
+    const n = items.length, txt = items.map(textoDir), hayDir = txt.some((t) => t.trim());
+    const base = txt.map(baseDir), marca = txt.map((t) => RX_APT.test(t));
+    const padre = items.map((_, k) => k);
+    const raiz = (k) => { while (padre[k] !== k) { padre[k] = padre[padre[k]]; k = padre[k]; } return k; };
+    const unir = (a, b) => { a = raiz(a); b = raiz(b); if (a !== b) padre[Math.max(a, b)] = Math.min(a, b); };
+    const porBase = new Map(), porPunto = new Map();
+    const buena = ubicadas(items);
+    items.forEach((i, k) => {
+      if (base[k]) { if (porBase.has(base[k])) unir(k, porBase.get(base[k])); else porBase.set(base[k], k); }
+      if (buena[k]) { const c = (+i.lat).toFixed(5) + "," + (+i.lng).toFixed(5); if (porPunto.has(c)) unir(k, porPunto.get(c)); else porPunto.set(c, k); }
+    });
+    const grupos = new Map();
+    for (let k = 0; k < n; k++) { const r = raiz(k); if (!grupos.has(r)) grupos.set(r, []); grupos.get(r).push(k); }
+    const edif = new Array(n).fill(-1);
+    let nEdif = 0;
+    for (const [r, g] of grupos) {
+      const bases = new Set(g.map((k) => base[k]).filter(Boolean));
+      const esEdif = g.some((k) => marca[k]) || bases.size >= 2 || (!hayDir && g.length >= 5);
+      if (esEdif) { for (const k of g) edif[k] = r; nEdif++; }
+    }
+    return { edif, nAptos: edif.filter((e) => e >= 0).length, nEdificios: nEdif, hayDir };
+  }
+  /** Reparte los edificios entre los drivers para que cada ruta quede con más casas; las cantidades no cambian. */
+  function repartirEdificios(grupos, pts, info, M) {
+    const P = grupos.length, N = pts.length, de = new Int32Array(N);
+    grupos.forEach((g, p) => g.forEach((k) => (de[k] = p)));
+    const edif = info.edif, totA = info.nAptos;
+    const meta = M.map((m) => (totA * m) / N);
+    const d2 = (k, c) => (pts[k].x - c.x) ** 2 + (pts[k].y - c.y) ** 2;
+    const estado = () => {
+      const a = new Array(P).fill(0), cen = Array.from({ length: P }, () => ({ x: 0, y: 0, n: 0 }));
+      for (let k = 0; k < N; k++) { const g = de[k]; if (edif[k] >= 0) a[g]++; if (pts[k].bien) { cen[g].x += pts[k].x; cen[g].y += pts[k].y; cen[g].n++; } }
+      for (const c of cen) if (c.n) { c.x /= c.n; c.y /= c.n; }
+      return { a, cen };
+    };
+    // pasa una pieza a q y q devuelve el mismo número de casas (las de su orilla más cercana a p)
+    const mover = (pieza, p, q, cen) => {
+      const casas = [];
+      for (let k = 0; k < N; k++) if (de[k] === q && edif[k] < 0 && pts[k].bien) casas.push(k);
+      if (casas.length < pieza.length) return false;
+      casas.sort((x, y) => (d2(x, cen[p]) - d2(x, cen[q])) - (d2(y, cen[p]) - d2(y, cen[q])));
+      for (const k of pieza) de[k] = q;
+      for (const k of casas.slice(0, pieza.length)) de[k] = p;
+      return true;
+    };
+    const piezas = () => {
+      const m = new Map();
+      for (let k = 0; k < N; k++) if (edif[k] >= 0) { const c = edif[k] + ":" + de[k]; if (!m.has(c)) m.set(c, { e: edif[k], p: de[k], ks: [] }); m.get(c).ks.push(k); }
+      return [...m.values()];
+    };
+    // 1) un edificio no se parte: los pedazos se van con el driver que tiene la mayor parte
+    for (const e of new Set(edif.filter((x) => x >= 0))) {
+      const ps = piezas().filter((x) => x.e === e);
+      if (ps.length < 2) continue;
+      ps.sort((a, b) => b.ks.length - a.ks.length);
+      for (const x of ps.slice(1)) { const { cen } = estado(); mover(x.ks, x.p, ps[0].p, cen); }
+    }
+    // 2) mover edificios del driver con más apartamentos al que tiene menos (el más cercano primero)
+    for (let it = 0; it < 120; it++) {
+      const { a, cen } = estado();
+      const ex = a.map((v, p) => v - meta[p]);
+      let mejor = null;
+      for (const x of piezas()) {
+        const p = x.p, s = x.ks.length;
+        if (ex[p] <= 0) continue;
+        const c = { x: 0, y: 0 }; let nb = 0;
+        for (const k of x.ks) if (pts[k].bien) { c.x += pts[k].x; c.y += pts[k].y; nb++; }
+        if (!nb) continue;
+        c.x /= nb; c.y /= nb;
+        for (let q = 0; q < P; q++) {
+          if (q === p || ex[q] >= 0) continue;
+          const gana = Math.abs(ex[p]) + Math.abs(ex[q]) - Math.abs(ex[p] - s) - Math.abs(ex[q] + s);
+          if (gana <= 0.5) continue;
+          const extra = Math.sqrt((c.x - cen[q].x) ** 2 + (c.y - cen[q].y) ** 2) - Math.sqrt((c.x - cen[p].x) ** 2 + (c.y - cen[p].y) ** 2);
+          const puntos = extra / gana;
+          if (!mejor || puntos < mejor.puntos) mejor = { ks: x.ks, p, q, puntos };
+        }
+      }
+      if (!mejor) break;
+      if (!mover(mejor.ks, mejor.p, mejor.q, cen)) break;
+    }
+    const out = Array.from({ length: P }, () => []);
+    for (let k = 0; k < N; k++) out[de[k]].push(k);
+    return out;
+  }
+
   const FORMAS = {
+    casas: { titulo: "Más casas en cada ruta: los edificios y apartamentos quedan repartidos", corto: "más casas" },
     lados: { titulo: "Por lados de la avenida", corto: "por lados" },
     lados2: { titulo: "Por lados, otro sentido", corto: "lados ↕" },
     ruta: { titulo: "Siguiendo el recorrido", corto: "recorrido" },
@@ -1430,14 +1534,27 @@ const Logica = (() => {
     }
     const suf = sufijos(new Set(items.map((i) => zip5(i.zipCode))), opciones.digitos || 2);
     const ubicada = pts.map((p) => p.bien);
-    return cands.slice(0, 3).map((c, k) => ({
+    const info = edificios(items);
+    const elegidasC = cands.slice(0, 3);
+    if (P > 1 && info.nAptos >= 2 && cands.length) {
+      const g = repartirEdificios(cands[0].grupos, pts, info, M);
+      if (g.every((x) => x.length)) {
+        const firma = [...g].map((x) => [...x].sort((a, b) => a - b).join(",")).sort().join("|");
+        const ya = elegidasC.findIndex((c) => [...c.grupos].map((x) => [...x].sort((a, b) => a - b).join(",")).sort().join("|") === firma);
+        if (ya >= 0) elegidasC[ya] = { ...elegidasC[ya], forma: "casas" };
+        else elegidasC.push({ forma: "casas", grupos: g, costo: g.reduce((s, x) => s + costoGrupo(pts, x), 0), ...contarCruces(g, lado) });
+      }
+    }
+    return elegidasC.map((c, k) => ({
       forma: c.forma, titulo: FORMAS[c.forma].titulo, corto: FORMAS[c.forma].corto, recomendada: k === 0 && cands.length > 1,
+      aptosTotal: info.nAptos, edificios: info.nEdificios, edif: info.edif,
       cruces: c.cruces, sueltos: c.sueltos, conCalles: !!geo, lados: geo ? geo.nLados : 0, costo: c.costo, ubicada, sinUbicacion: ubicada.filter((b) => !b).length,
       partes: c.grupos.map((g) => {
         const its = [...g].sort((a, b) => (+items[a].sequence || 0) - (+items[b].sequence || 0) || a - b).map((x) => items[x]);
         const zs = [...new Set(its.map((i) => zip5(i.zipCode)).filter(Boolean))].sort(cmp);
         const bien = g.filter((x) => ubicada[x]).map((x) => items[x]);
-        return { indices: g, trackings: its.map((i) => i.trackingNo), n: its.length, zips: zs, etiqueta: etiqueta(zs, opciones.digitos || 2, suf),
+        const aptos = g.filter((x) => info.edif[x] >= 0).length;
+        return { indices: g, trackings: its.map((i) => i.trackingNo), n: its.length, aptos, casas: g.length - aptos, zips: zs, etiqueta: etiqueta(zs, opciones.digitos || 2, suf),
           centro: bien.length ? { lat: bien.reduce((s, i) => s + +i.lat, 0) / bien.length, lng: bien.reduce((s, i) => s + +i.lng, 0) / bien.length } : null };
       }),
     }));
@@ -1466,7 +1583,7 @@ const Logica = (() => {
 
   return { zip5, sufijos, etiqueta, baseNombre, mapaGrupos, esEditable, conteoZips, planear, ejecutar,
     unionesDelDia, cambiarUniones, contarUso, uid, planTraer, moverSueltos, repartir, metas, proyectar, ubicadas, nombreConDriver, emparejar, costoGrupo,
-    marco, opcionesCorte, prepararCalles, contarCruces, separarAvenidas };
+    marco, opcionesCorte, prepararCalles, contarCruces, separarAvenidas, edificios, repartirEdificios };
 })();
 if (typeof module !== "undefined") module.exports = Logica;
 
@@ -1952,7 +2069,25 @@ async function hacerTraer(){
 // ================================================= repartir entre drivers (por mapa)
 const COLORES=['#5B8CFF','#FFA51F','#4FD39B','#FF6B8A','#B48CFF','#3FD0E0','#F2E05A','#C7D0E0'];
 const MAXP=8;
-let R=null,mapa=null,capas=null,capaCalles=null,mapaFalla=false;
+let R=null,mapa=null,capas=null,capaCalles=null,mapaFalla=false,fondos=null;
+const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+function crearFondos(L){
+ const o={maxZoom:21,maxNativeZoom:19};
+ return {
+  satelite:L.layerGroup([
+   L.tileLayer(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{...o,attribution:'Imagen © Esri, Maxar, Earthstar Geographics'}),
+   L.tileLayer(ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{...o,opacity:.75}),
+   L.tileLayer(ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{...o})]),
+  calles:L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:21,maxNativeZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}),
+ };
+}
+function ponerFondo(k){
+ if(!mapa||!fondos)return;k=fondos[k]?k:'satelite';
+ for(const [n,c] of Object.entries(fondos))if(n!==k&&mapa.hasLayer(c))mapa.removeLayer(c);
+ if(!mapa.hasLayer(fondos[k]))fondos[k].addTo(mapa);
+ store.set('fondo_mapa',k);
+ const b=$('btn-fondo');if(b)b.textContent=k==='satelite'?'🗺️ Calles':'🛰️ Satélite';
+}
 const listaDrivers=()=>((estado&&estado.drivers)||[]).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
 const letra=k=>String.fromCharCode(65+k);
 
@@ -2046,7 +2181,7 @@ function pintarOpciones(){
  document.querySelectorAll('[data-av]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.av==='1')===med)));
  const ops=R.n>1?R.opciones:[];
  show('rep-opciones',ops.length>1);
- $('rep-opciones').style.gridTemplateColumns=`repeat(${Math.max(1,ops.length)},minmax(0,1fr))`;
+ $('rep-opciones').style.gridTemplateColumns=`repeat(${ops.length===4?2:Math.max(1,ops.length)},minmax(0,1fr))`;
  $('rep-opciones').innerHTML=ops.map((o,k)=>`<button class="opcion" data-op="${k}" aria-pressed="${k===R.elegida}" title="${esc(o.titulo)}">${o.recomendada?'<span class="mejor">mejor</span>':''}Opción ${k+1}<small>${esc(o.corto)}</small></button>`).join('');
  document.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{const k=+b.dataset.op;if(k===R.elegida)return;R.elegida=k;R.res=R.opciones[k];R.confirmar=false;
   if(R.cant==='elijo')R.cantidades=R.res.partes.map(p=>p.n);
@@ -2078,7 +2213,7 @@ function pintarPartes(){
  $('mapa-nota').textContent=(mapaFalla?'No se pudo cargar el mapa (revisa el internet). Igual puedes repartir. ':'')+(res.sinUbicacion?`${res.sinUbicacion} paquete(s) con ubicación equivocada en SpeedX (muy lejos de la ruta): no salen en el mapa.`:'');
  $('rep-partes').innerHTML=dl+res.partes.map((p,k)=>`<div class="parte">
   <span class="color" style="background:${COLORES[k%COLORES.length]}">${letra(k)}</span>
-  <div class="info"><b>${num(p.n)}</b><span>paquetes</span></div>
+  <div class="info"><b>${num(p.n)}</b><span>paquetes</span>${p.aptos!=null&&res.aptosTotal?`<span class="tipo-casa">🏠 ${num(p.casas)} · 🏢 ${num(p.aptos)}</span>`:''}</div>
   <div class="elegir">
    <input type="text" list="dl-drivers" data-drv="${k}" value="${esc(R.drivers[k]||'')}" placeholder="Elige driver" autocomplete="off" aria-label="Driver del área ${letra(k)}">
    ${R.cant==='elijo'?`<input type="number" min="1" inputmode="numeric" data-cnt="${k}" value="${R.cantidades[k]}" style="width:84px;flex:none;text-align:center" aria-label="Paquetes del área ${letra(k)}">`:''}
@@ -2090,6 +2225,7 @@ function pintarPartes(){
    :'<span class="ok">✓ Nadie cruza una avenida por pocos paquetes</span>';
   if(res.cruces>res.sueltos&&res.lados<=12)t+=` · ${num(res.cruces)} en bloque al otro lado`;
  }else if(R.n>1&&R.estadoCalles==='buscando')t='Buscando avenidas para no cruzarlas…';
+ if(R.n>1&&res.aptosTotal)t+=`<div style="margin-top:2px">🏠 casas · 🏢 edificios/apartamentos (${num(res.aptosTotal)} paquetes en ${num(res.edificios)} edificio${res.edificios===1?'':'s'})</div>`;
  if(R.n>1&&res.titulo)t=`<div style="margin-bottom:2px"><b>${esc(res.titulo)}</b></div>`+t;
  $('rep-resumen').innerHTML=t;
  document.querySelectorAll('[data-drv]').forEach(i=>i.oninput=()=>{R.drivers[+i.dataset.drv]=i.value;R.confirmar=false;nombresFinales();botonRep();});
@@ -2124,10 +2260,15 @@ function envoltura(pts){ // contorno (convex hull) de un área para dibujarla
 function pintarMapa(){
  const L=window.L;if(!L||!L.map||!R||!$('repartir').open)return;
  if(!mapa){mapa=L.map('mapa',{zoomControl:false,attributionControl:true});
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}).addTo(mapa);}
+  mapa.setMaxZoom(21);fondos=crearFondos(L);ponerFondo(store.get('fondo_mapa','satelite'));
+  const Boton=L.Control.extend({options:{position:'topright'},onAdd(){const b=L.DomUtil.create('button','btn-fondo');b.id='btn-fondo';b.type='button';
+   L.DomEvent.disableClickPropagation(b);b.onclick=()=>ponerFondo(store.get('fondo_mapa','satelite')==='satelite'?'calles':'satelite');return b;}});
+  new Boton().addTo(mapa);
+  L.control.zoom({position:'topleft'}).addTo(mapa);
+  ponerFondo(store.get('fondo_mapa','satelite'));}
  setTimeout(()=>mapa.invalidateSize(),60);
  if(capaCalles)capaCalles.remove();capaCalles=L.layerGroup().addTo(mapa);
- for(const c of R.calles||[])L.polyline(c,{color:'#C7D0E0',weight:5,opacity:.5,interactive:false}).addTo(capaCalles);
+ for(const c of R.calles||[])L.polyline(c,{color:'#FFD23F',weight:4,opacity:.55,interactive:false}).addTo(capaCalles);
  if(capas)capas.remove();capas=L.layerGroup().addTo(mapa);
  if(!R.res)return;
  const todos=[];
@@ -2136,7 +2277,9 @@ function pintarMapa(){
   const pts=p.indices.filter(i=>R.res.ubicada[i]).map(i=>[+R.items[i].lat,+R.items[i].lng]);
   todos.push(...pts);
   const h=envoltura(pts);if(h.length>=3)L.polygon(h,{color:c,weight:2,fillOpacity:.16,interactive:false}).addTo(capas);
-  for(const q of pts)L.circleMarker(q,{radius:5,color:'#0B1530',weight:1.5,fillColor:c,fillOpacity:1}).addTo(capas);
+  p.indices.filter(i=>R.res.ubicada[i]).forEach(i=>{const q=[+R.items[i].lat,+R.items[i].lng];
+   if(R.res.edif&&R.res.edif[i]>=0)L.marker(q,{interactive:false,icon:L.divIcon({className:'',html:`<span style="display:block;width:11px;height:11px;background:${c};border:2px solid #fff;box-shadow:0 0 0 1px #0B1530"></span>`,iconSize:[11,11],iconAnchor:[5.5,5.5]})}).addTo(capas);
+   else L.circleMarker(q,{radius:5,color:'#fff',weight:1.5,fillColor:c,fillOpacity:1}).addTo(capas);});
   if(p.centro)L.marker([p.centro.lat,p.centro.lng],{interactive:false,icon:L.divIcon({className:'',html:`<span style="display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:${c};color:#0B1530;font:700 16px Barlow,sans-serif;border:2px solid #0B1530;box-shadow:0 2px 6px rgba(0,0,0,.5)">${letra(k)}</span>`,iconSize:[30,30],iconAnchor:[15,15]})}).addTo(capas);
  });
  if(todos.length&&!R.encuadre){mapa.fitBounds(todos,{padding:[20,20]});R.encuadre=true;}
