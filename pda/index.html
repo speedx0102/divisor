@@ -824,10 +824,11 @@ async function registrarUR(t,boton){
   const j=await portalApi('/ciudad/'+portal.ciudad+'/rts/registrar',{tracking:t});
   const v=consultas.get(t);if(v&&v.datos){v.datos.guardado={...(v.datos.guardado||{}),registrado:Date.now(),lote_ur:j.lote,tipo:j.tipo,cliente:j.cliente,bolsa:j.bolsa||v.datos.rts.bolsa};}
   const msg=j.tipo==='BULK'?`BULK · escribe «${j.cliente}» en el paquete · bolsa RTS`:j.tipo==='RTS'?`RTS · etiqueta nueva ${j.nueva||''} · ${j.bolsa==='LOD'?'otra ciudad: bolsa LOD':'imprímela y pégala'}`:j.tipo==='DISP'?'DISP · bolsa DISP':j.tipo||'Registrado';
-  sonar('ok');
+  const extra=' · lote '+(j.lote||'')+(j.loteNuevo?' (nuevo)':'')+(!('leftOnDock' in j)?'':j.leftOnDock?' · Left on dock ✓':' · ⚠ Left on dock no entró'+(j.leftOnDockError?': '+j.leftOnDockError:''));
+  sonar(j.leftOnDock===false?'error':'ok');
   if(j.etiqueta)imprimirEtiqueta(j.etiqueta);
   pintarConsulta(t);
-  if(boton)boton.textContent='✓ '+msg;
+  if(boton)boton.textContent='✓ '+msg+extra;
   if(vista==='rts')cargarRts();
   return j;
  }catch(e){sonar('error');if(boton){boton.disabled=false;boton.textContent='Registrar en Unintended Returns';}alert(e.message);}
