@@ -457,7 +457,7 @@ dialog .panel{background:var(--hoja)}
    <div class="mosaico">
     <button class="tile t-amar" data-ir="dividir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3v12M18 9v12M6 15c0-4 12-2 12-6"/></svg><b>Dividir y nombrar</b><span id="tl-dividir">&nbsp;</span></button>
     <button class="tile t-azul" data-ir="repartir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="16" r="3"/><path d="M4 20c0-3 2-5 4-5M20 4c0 3-2 5-4 5"/></svg><b>Repartir entre drivers</b><span id="tl-repartir">&nbsp;</span></button>
-    <button class="tile" data-ir="traer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h13M11 6l6 6-6 6M21 4v16"/></svg><b>Traer días pasados</b><span>Rutas sin driver</span></button>
+    <button class="tile" data-ir="traer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h13M11 6l6 6-6 6M21 4v16"/></svg><b>Días pasados</b><span>Traer o devolver</span></button>
     <button class="tile" id="tile-drivers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><b>Drivers</b><span>Lista de la ciudad</span></button>
    </div>
    <div class="herramientas">
@@ -512,6 +512,13 @@ dialog .panel{background:var(--hoja)}
      <div class="contador"><button id="traer-menos" aria-label="Menos días">−</button><output id="traer-dias">7</output><button id="traer-mas" aria-label="Más días">+</button></div></div>
     <button id="traer-buscar" class="btn btn-azul btn-ancho">Buscar rutas sin driver</button>
     <div id="traer-res"></div>
+   </div>
+   <div class="hoja" id="dev-sec" style="margin-top:14px">
+    <h3>Devolver paquetes a su día</h3>
+    <p class="sub">¿Juntaste por error una ruta de un día anterior con la de este día? Elige la ruta de este día donde quedaron. Se revisa cada paquete y los que son de días anteriores regresan a su ruta de ese día. No se borra ninguna ruta.</p>
+    <div id="dev-rutas"></div>
+    <button id="dev-buscar" class="btn btn-azul btn-ancho" style="margin-top:10px">Revisar paquetes</button>
+    <div id="dev-res"></div>
    </div>
   </div>
  </section>
@@ -1581,7 +1588,78 @@ const Logica = (() => {
     });
   }
 
+  // ------------------------------------------------ devolver paquetes de días anteriores a su día
+  const TZ_AL = "America/Chicago";
+  /** ms -> {fecha:"2026-12-11", hora:13} en hora de Alabama. */
+  function fechaLocal(ms) {
+    if (!Number.isFinite(+ms) || !+ms) return { fecha: "", hora: 0 };
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ_AL, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(+ms)).map((x) => [x.type, x.value]));
+    return { fecha: `${p.year}-${p.month}-${p.day}`, hora: +p.hour };
+  }
+  /** «1211-HSV001-batch8733:C 71» -> "2026-12-11" (el año más cercano a «hoy», texto YYYY-MM-DD). */
+  function fechaDeRuta(nombre, hoy) {
+    const m = String(nombre || "").trim().match(/^(\d{2})(\d{2})-/);
+    if (!m) return "";
+    const mes = +m[1], dia = +m[2];
+    if (mes < 1 || mes > 12 || dia < 1 || dia > 31) return "";
+    const h = new Date(hoy + "T12:00:00Z"), y = h.getUTCFullYear();
+    let mejor = "", dist = Infinity;
+    for (const a of [y - 1, y, y + 1]) {
+      const f = new Date(Date.UTC(a, mes - 1, dia, 12));
+      if (f.getUTCMonth() !== mes - 1) continue;
+      const d = Math.abs(f - h);
+      if (d < dist) { dist = d; mejor = f.toISOString().slice(0, 10); }
+    }
+    return mejor;
+  }
+  /** Nombres de ruta que trae la nota de un evento del Operation Log. */
+  function rutasDeNota(ev) {
+    const r = String((ev && ev.remarks) || ""), out = [];
+    for (const re of [/originalRoute:\s*\[\s*([^\]]+?)\s*\]/gi, /(?:^|[^a-z])Route:\s*\[\s*([^\]]+?)\s*\]/gi]) { let m; while ((m = re.exec(r))) out.push(m[1]); }
+    const d = r.match(/^\s*(.+?)\s+has\s+been\s+dispatched/i); if (d) out.push(d[1]);
+    if (ev && ev.routeName) out.push(ev.routeName);
+    return out.map((s) => String(s).replace(/\s+/g, " ").trim()).filter(Boolean);
+  }
+  const ALMACEN_EV = /^(SCAN_INBOUND_PARCEL|CREATE_RECEIVING_V2|TMS_UNLOAD_SCAN|SCAN_PARCEL_TO_CONTAINER|CLOSE_CONTAINER)$/;
+  /**
+   * ¿El paquete es de un día anterior a «hoy»? Mira su Operation Log:
+   *  1) la ruta más reciente de otro día que aparece en sus notas (scan, despacho…),
+   *  2) si no hay, el día que llegó al warehouse (el primer escaneo de almacén; lo de después de las 6 pm cuenta para el día siguiente).
+   * -> null si es de hoy, o {fecha, ruta, por:'ruta'|'llegada'}
+   */
+  function origenAnterior(logs, hoy) {
+    const evs = (Array.isArray(logs) ? logs : []).filter((e) => e && typeof e === "object" && !e.deleted)
+      .sort((a, b) => (+a.operationDate || +a.createdAt || 0) - (+b.operationDate || +b.createdAt || 0));
+    let ruta = "", fRuta = "";
+    for (const e of evs) for (const n of rutasDeNota(e)) {
+      const f = fechaDeRuta(n, hoy);
+      if (f && f < hoy && f >= fRuta) { fRuta = f; ruta = n; }
+    }
+    if (ruta) return { fecha: fRuta, ruta, por: "ruta" };
+    const t = (e) => String((e && e.operationType) || "").toUpperCase().replace(/ /g, "_");
+    const lleg = evs.find((e) => ALMACEN_EV.test(t(e)));
+    if (lleg) {
+      const fl = fechaLocal(+lleg.operationDate || +lleg.createdAt);
+      let f = fl.fecha;
+      if (f && fl.hora >= 18) { const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); f = d.toISOString().slice(0, 10); }
+      if (f && f < hoy) return { fecha: f, ruta: "", por: "llegada" };
+    }
+    return null;
+  }
+  /** ¿Esta ruta de SpeedX es la que nombra el log? («1211-HSV001-batch8733:C 71» vs. la ruta con ese código o nombre). */
+  function esLaRuta(r, nombreLog) {
+    const k = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const n = k(nombreLog);
+    if (!n) return false;
+    const [cod, nm] = n.split(":").map((s) => (s || "").trim());
+    const textos = Object.values(r || {}).filter((v) => typeof v === "string" || typeof v === "number").map(k);
+    if (textos.includes(n) || (cod && textos.includes(cod))) return true;
+    return !!(nm && k(r.name) === nm && textos.some((t) => cod && cod.includes(t) && t.length >= 4));
+  }
+
   return { zip5, sufijos, etiqueta, baseNombre, mapaGrupos, esEditable, conteoZips, planear, ejecutar,
+    fechaLocal, fechaDeRuta, origenAnterior, esLaRuta,
     unionesDelDia, cambiarUniones, contarUso, uid, planTraer, moverSueltos, repartir, metas, proyectar, ubicadas, nombreConDriver, emparejar, costoGrupo,
     marco, opcionesCorte, prepararCalles, contarCruces, separarAvenidas, edificios, repartirEdificios };
 })();
@@ -1708,7 +1786,7 @@ function ir(v,{atras=false,historial=true}={}){
  show('atras',v!=='inicio');show('abrir-elegir',v==='inicio'||v==='dividir');show('abrir-ajustes',v==='inicio');
  window.scrollTo({top:0,behavior:'instant'});
  actualizarFinal();
- if(v==='traer'&&typeof pintarTraer==='function')pintarTraer();
+ if(v==='traer'&&typeof pintarTraer==='function'){pintarTraer();pintarDevRutas();pintarDev();}
 }
 document.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>ir(b.dataset.ir));
 $('atras').onclick=()=>{if(history.state&&history.state.v)history.back();else ir('inicio',{atras:true});};
@@ -1851,7 +1929,7 @@ function partes(nombre){const m=String(nombre).match(/:([A-Z]{1,2}) (.+)$/);if(m
 const estados={aplica:['p-verde','Se unen hoy'],mucho:['p-amar','Hoy no: son muchos'],quitada:['','Hoy no'],no_hay:['','No vienen hoy']};
 function pintar(){
  const r=plan.resumen;
- show('plan',true);show('dividir-espera',false);if(typeof pintarTraer==='function')setTimeout(pintarTraer,0);
+ show('plan',true);show('dividir-espera',false);if(typeof pintarTraer==='function')setTimeout(()=>{pintarTraer();pintarDevRutas();pintarDev();},0);
  contar($('st-rutas'),r.rutas);contar($('st-paq'),r.paquetes);contar($('st-div'),r.divisiones);
  $('tl-dividir').textContent=(r.movimientos+r.divisiones+r.nombres)>0?`${num(r.divisiones)} por dividir · ${num(r.nombres)} nombres`:'Todo listo ✓';
  $('titulo').textContent=`${cargado.ciudad}, ${nombreFecha(cargado.fecha)}`;
@@ -2054,15 +2132,131 @@ async function hacerTraer(){
    log(`Moviendo ${m.n} paquete(s) de ${m.origen} → ${m.destino}`);
    await SX.mover(m.origen_id,m.destino_id,m.item_ids);
    hechos+=m.n;$('prog-barra').style.width=Math.min(96,Math.round(hechos/n*100))+'%';
+   anotarTraidos(t.fecha,m);
    await new Promise(ok=>setTimeout(ok,500));
   }
   log(`LISTO: ${hechos} paquetes pasados. No se borró ninguna ruta (las viejas quedan como batch vacío).`);
  }catch(x){error=x.message;log('ERROR: '+error);}
+ try{await guardarEstado();}catch(e){}
  finally{trabajando=false;window.removeEventListener('beforeunload',salir);try{lock&&lock.release();}catch(e){}}
  $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
  if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=`${error} Se pasaron ${hechos} de ${n}. Lo que ya se movió quedó movido.`;}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=`Se pasaron ${hechos} paquetes.`;}
  show('prog-cerrar',true);traer=null;
+ cargar(true);
+}
+
+// ================================================= devolver paquetes de días anteriores a su día
+// Lo que se trae con «Traer días pasados» queda anotado: así se sabe exacto de qué ruta vino cada paquete.
+function anotarTraidos(f,m){
+ estado.dias=estado.dias||{};const d=estado.dias[f]=estado.dias[f]||{manuales:[],quitadas:[]};
+ (d.traidos=d.traidos||[]).push({o:m.origen_id,n:m.origen,f:m.fecha||'',t:m.trackings||[]});
+}
+function traidosDe(f){const m=new Map();for(const x of ((((estado||{}).dias||{})[f]||{}).traidos||[]))for(const t of x.t||[])m.set(String(t).toUpperCase(),x);return m;}
+const noIniciada=r=>[null,undefined,'','NO_START'].includes(r.statStatus)&&!['IN_PROGRESS','COMPLETED','CANCELED','CANCELLED'].includes(r.status);
+const nPaq=r=>itemsDe(detalles,r).length||(r.total||r.parcelCount||0);
+let dev=null,devSel=new Set();
+function rutasDev(){return rutas.filter(r=>noIniciada(r)&&nPaq(r)>0).sort((a,b)=>String(a.name).localeCompare(String(b.name)));}
+function pintarDevRutas(){
+ const box=$('dev-rutas');if(!box)return;
+ if(!cargado){box.innerHTML='';return;}
+ const rs=rutasDev();for(const id of [...devSel])if(!rs.some(r=>String(r.id)===id))devSel.delete(id);
+ box.innerHTML=rs.length?rs.map(r=>`<div class="vieja${devSel.has(String(r.id))?'':' off'}"><label class="arriba"><input type="checkbox" data-devr="${r.id}"${devSel.has(String(r.id))?' checked':''}><span>${esc(r.name)}${r.driverId?` <small>(con driver)</small>`:''}</span><b>${num(nPaq(r))}</b></label></div>`).join('')
+  :'<p class="vacio-txt">No hay rutas de este día sin empezar.</p>';
+ document.querySelectorAll('[data-devr]').forEach(i=>i.onchange=()=>{i.checked?devSel.add(i.dataset.devr):devSel.delete(i.dataset.devr);pintarDevRutas();});
+ const b=$('dev-buscar');b.disabled=!devSel.size;b.textContent=devSel.size?`Revisar paquetes de ${devSel.size} ${devSel.size===1?'ruta':'rutas'}`:'Elige la ruta donde quedaron';
+}
+async function operationLog(t){
+ const d=await sxReq('GET','/pos-exchange-api/web/dms/getLabelInfo/'+encodeURIComponent(t));
+ const l=d&&d.operationLogsDto;if(!Array.isArray(l))throw new Err('SpeedX no trajo el historial de '+t+'.');return l;
+}
+$('dev-buscar').onclick=async()=>{
+ if(trabajando||!cargado||!devSel.size)return;
+ const b=$('dev-buscar'),c=cargado.ciudad,hoy=cargado.fecha,dias=diasAtras;
+ const fuentes=rutas.filter(r=>devSel.has(String(r.id)));
+ trabajando=true;b.disabled=true;err('err','');$('dev-res').innerHTML='';
+ try{
+  // 1) paquetes de las rutas elegidas
+  for(const r of fuentes)if(!detalles[r.id]){b.textContent=`Leyendo ${r.name}…`;detalles[r.id]=await SX.detalle(r.id);}
+  const items=[];for(const r of fuentes)for(const i of itemsDe(detalles,r))items.push({r,i});
+  // 2) rutas de los días anteriores (para saber a dónde regresa cada paquete)
+  const viejas=[];
+  for(let d=1;d<=dias;d++){const f=diaAntes(hoy,d);b.textContent=`Leyendo rutas del ${fCh(f)}… (${d} de ${dias})`;
+   for(const r of await SX.rutas(f,c))viejas.push({...r,_f:f});}
+  // 3) de qué día es cada paquete: lo anotado al traerlo, y si no, su Operation Log
+  const anot=traidosDe(hoy),res=[],pend=[...items];let h=0,fallos=0;
+  const w=async()=>{while(pend.length){const x=pend.shift(),t=String(x.i.trackingNo).toUpperCase();let o=null;
+   const a=anot.get(t);
+   if(a)o={fecha:a.f||'',ruta:a.n||'',rutaId:a.o,por:'anotado'};
+   else{try{o=Logica.origenAnterior(await operationLog(t),hoy);}catch(e){if(e.sesion||e.config)throw e;fallos++;}}
+   h++;b.textContent=`Revisando paquetes… ${h} de ${items.length}`;
+   if(o)res.push({...x,t,o});}};
+  await Promise.all([w(),w(),w()]);
+  if(!cargado||cargado.fecha!==hoy||cargado.ciudad!==c)return;
+  // 4) a qué ruta vieja va cada uno
+  const destinos=viejas.filter(r=>noIniciada(r)).sort((a,b)=>b._f.localeCompare(a._f)||String(a.name).localeCompare(String(b.name)));
+  const busca=o=>{
+   if(o.rutaId){const r=destinos.find(v=>String(v.id)===String(o.rutaId));if(r)return r;}
+   if(o.ruta){const r=destinos.find(v=>Logica.esLaRuta(v,o.ruta));if(r)return r;}
+   return null;};
+  const grupos=new Map();
+  for(const x of res){const d=busca(x.o),k=x.r.id+'>'+(d?d.id:'?'+x.o.fecha);
+   if(!grupos.has(k))grupos.set(k,{k,origen:x.r,destino:d?String(d.id):'',fecha:d?d._f:x.o.fecha,rutaLog:x.o.ruta,por:x.o.por,items:[]});
+   grupos.get(k).items.push(x);}
+  dev={ciudad:c,fecha:hoy,dias,destinos,grupos:[...grupos.values()].sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))),elegidos:new Set(),revisados:items.length,fallos};
+  dev.grupos.forEach(g=>{if(g.destino)dev.elegidos.add(g.k);});
+  pintarDev();
+ }catch(x){if(!x.config&&!x.sesion)err('err',x.message);}
+ finally{trabajando=false;pintarDevRutas();}
+};
+function pintarDev(){
+ const box=$('dev-res');
+ if(!dev||!cargado||dev.fecha!==cargado.fecha||dev.ciudad!==cargado.ciudad){dev=null;box.innerHTML='';return;}
+ const D=dev,aviso=D.fallos?`<p class="sub">No pude leer el historial de ${num(D.fallos)} paquete(s); esos se quedan donde están.</p>`:'';
+ if(!D.grupos.length){box.innerHTML=`<p class="listo" style="margin-top:12px">✓ Revisé ${num(D.revisados)} paquetes: todos son de este día.</p>${aviso}`;return;}
+ const total=D.grupos.reduce((s,g)=>s+g.items.length,0);
+ const ops=g=>`<option value="">Elige a qué ruta regresan</option>${D.destinos.map(r=>`<option value="${r.id}"${String(g.destino)===String(r.id)?' selected':''}>${esc(r.name)} · ${esc(fCh(r._f))}${r.driverId?' (con driver)':''}</option>`).join('')}`;
+ box.innerHTML=`<p style="margin:12px 0 4px">De ${num(D.revisados)} paquetes, <b>${num(total)}</b> son de días anteriores.</p>${aviso}
+  ${D.grupos.map(g=>{const on=D.elegidos.has(g.k);return `<div class="vieja${on?'':' off'}">
+   <label class="arriba"><input type="checkbox" data-devg="${esc(g.k)}"${on?' checked':''}><span>De <b>${esc(g.origen.name)}</b> · paquetes del ${esc(fCh(g.fecha))}${g.rutaLog?` <small>(estaban en ${esc(g.rutaLog)})</small>`:g.por==='llegada'?' <small>(llegaron ese día)</small>':''}</span><b>${num(g.items.length)}</b></label>
+   <select data-devd="${esc(g.k)}" aria-label="Ruta a la que regresan">${ops(g)}</select>
+   <details class="mas"><summary>Ver trackings</summary><p class="sub" style="overflow-wrap:anywhere">${g.items.map(x=>esc(x.t)).join(', ')}</p></details></div>`;}).join('')}
+  <button id="dev-hacer" class="btn btn-pri btn-ancho" style="margin-top:10px"></button>`;
+ const listos=D.grupos.filter(g=>D.elegidos.has(g.k)&&g.destino),n=listos.reduce((s,g)=>s+g.items.length,0),btn=$('dev-hacer');
+ btn.textContent=n?`Devolver ${num(n)} paquetes a su día`:'Elige al menos un grupo con su ruta';btn.disabled=!n;btn.onclick=hacerDev;
+ document.querySelectorAll('[data-devg]').forEach(i=>i.onchange=()=>{i.checked?D.elegidos.add(i.dataset.devg):D.elegidos.delete(i.dataset.devg);pintarDev();});
+ document.querySelectorAll('[data-devd]').forEach(s=>s.onchange=()=>{const g=D.grupos.find(x=>x.k===s.dataset.devd);g.destino=s.value;if(s.value)D.elegidos.add(g.k);pintarDev();});
+}
+async function hacerDev(){
+ if(!dev||trabajando)return;
+ const D=dev,movs=D.grupos.filter(g=>D.elegidos.has(g.k)&&g.destino).map(g=>{const d=D.destinos.find(r=>String(r.id)===String(g.destino));
+  return {origen_id:g.origen.id,origen:g.origen.name,destino_id:d.id,destino:`${d.name} (${fCh(d._f)})`,item_ids:g.items.map(x=>x.i.id),trackings:g.items.map(x=>x.t),n:g.items.length};});
+ const n=movs.reduce((s,m)=>s+m.n,0);if(!n)return;
+ if(!confirm(`¿Devolver ${n} paquetes a sus rutas de días anteriores?\n\n${movs.map(m=>`${m.n} de ${m.origen} → ${m.destino}`).join('\n')}\n\nNo se borra ninguna ruta.`))return;
+ trabajando=true;
+ const P=$('progreso');P.className='progreso';$('prog-titulo').textContent='Devolviendo paquetes en SpeedX…';$('prog-aviso').classList.remove('hidden');
+ show('prog-cerrar',false);$('prog-barra').style.width='3%';
+ const lineas=[];let hechos=0;const log=t=>{lineas.push(t);$('log').textContent=lineas.join('\n');$('prog-paso').textContent=t;};
+ let lock=null;try{lock=await navigator.wakeLock?.request('screen');}catch(e){}
+ const salir=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',salir);
+ let error='';
+ try{
+  for(const m of movs){
+   log(`Devolviendo ${m.n} paquete(s) de ${m.origen} → ${m.destino}`);
+   await SX.mover(m.origen_id,m.destino_id,m.item_ids);
+   hechos+=m.n;$('prog-barra').style.width=Math.min(96,Math.round(hechos/n*100))+'%';
+   // ya no cuentan como «traídos» a este día
+   const d=((estado.dias||{})[D.fecha]||{});if(d.traidos){const s=new Set(m.trackings);d.traidos=d.traidos.map(x=>({...x,t:(x.t||[]).filter(t=>!s.has(String(t).toUpperCase()))})).filter(x=>x.t.length);}
+   await new Promise(ok=>setTimeout(ok,500));
+  }
+  log(`LISTO: ${hechos} paquetes devueltos a su día. No se borró ninguna ruta.`);
+ }catch(x){error=x.message;log('ERROR: '+error);}
+ finally{trabajando=false;window.removeEventListener('beforeunload',salir);try{lock&&lock.release();}catch(e){}}
+ try{await guardarEstado();}catch(e){}
+ $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
+ if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=`${error} Se devolvieron ${hechos} de ${n}. Lo que ya se movió quedó movido.`;}
+ else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=`Se devolvieron ${hechos} paquetes a su día.`;}
+ show('prog-cerrar',true);dev=null;$('dev-res').innerHTML='';
  cargar(true);
 }
 
