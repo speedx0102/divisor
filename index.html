@@ -515,7 +515,7 @@ dialog .panel{background:var(--hoja)}
    </div>
    <div class="hoja" id="dev-sec" style="margin-top:14px">
     <h3>Devolver paquetes a su día</h3>
-    <p class="sub">¿Juntaste por error una ruta de un día anterior con la de este día? Elige la ruta de este día donde quedaron. Se revisa cada paquete y los que son de días anteriores regresan a su ruta de ese día. No se borra ninguna ruta.</p>
+    <p class="sub">¿Juntaste por error una ruta de un día anterior con la de este día? Elige la ruta de este día donde quedaron. Solo regresan los paquetes que venían de rutas <b>sin driver</b> de días anteriores (lo que se junta con «Traer días pasados»); lo que ya salió con un driver no se toca. No se borra ninguna ruta.</p>
     <div id="dev-rutas"></div>
     <button id="dev-buscar" class="btn btn-azul btn-ancho" style="margin-top:10px">Revisar paquetes</button>
     <div id="dev-res"></div>
@@ -1631,19 +1631,22 @@ const Logica = (() => {
   function origenAnterior(logs, hoy) {
     const evs = (Array.isArray(logs) ? logs : []).filter((e) => e && typeof e === "object" && !e.deleted)
       .sort((a, b) => (+a.operationDate || +a.createdAt || 0) - (+b.operationDate || +b.createdAt || 0));
+    const t = (e) => String((e && e.operationType) || "").toUpperCase().replace(/ /g, "_");
+    // ¿Salió antes con un driver? (lo cargaron, salió a entregar, lo intentaron o lo entregaron antes de hoy)
+    const DRIVER = /LOADING_SCAN_SUCCESS|LOADING_GROUP_SORT|SCAN_TO_ROUTE|OUT_FOR_DELIVERY|OFD|FAIL(ED)?_ATTEMPT|UNDELIVER|ATTEMPT|DELIVERED|DELIVERY_SUCCESS|_POD$|START_ROUTE/;
+    const salio = evs.some((e) => { const f = fechaLocal(+e.operationDate || +e.createdAt).fecha; return f && f < hoy && DRIVER.test(t(e)); });
     let ruta = "", fRuta = "";
     for (const e of evs) for (const n of rutasDeNota(e)) {
       const f = fechaDeRuta(n, hoy);
       if (f && f < hoy && f >= fRuta) { fRuta = f; ruta = n; }
     }
-    if (ruta) return { fecha: fRuta, ruta, por: "ruta" };
-    const t = (e) => String((e && e.operationType) || "").toUpperCase().replace(/ /g, "_");
+    if (ruta) return { fecha: fRuta, ruta, por: "ruta", salio };
     const lleg = evs.find((e) => ALMACEN_EV.test(t(e)));
     if (lleg) {
       const fl = fechaLocal(+lleg.operationDate || +lleg.createdAt);
       let f = fl.fecha;
       if (f && fl.hora >= 18) { const d = new Date(f + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); f = d.toISOString().slice(0, 10); }
-      if (f && f < hoy) return { fecha: f, ruta: "", por: "llegada" };
+      if (f && f < hoy) return { fecha: f, ruta: "", por: "llegada", salio };
     }
     return null;
   }
@@ -2193,17 +2196,21 @@ $('dev-buscar').onclick=async()=>{
    if(o)res.push({...x,t,o});}};
   await Promise.all([w(),w(),w()]);
   if(!cargado||cargado.fecha!==hoy||cargado.ciudad!==c)return;
-  // 4) a qué ruta vieja va cada uno
-  const destinos=viejas.filter(r=>noIniciada(r)).sort((a,b)=>b._f.localeCompare(a._f)||String(a.name).localeCompare(String(b.name)));
+  // 4) a qué ruta vieja va cada uno: solo rutas SIN driver (las únicas que la app junta con «Traer días pasados»)
+  const destinos=viejas.filter(r=>Logica.esEditable(r)).sort((a,b)=>b._f.localeCompare(a._f)||String(a.name).localeCompare(String(b.name)));
   const busca=o=>{
    if(o.rutaId){const r=destinos.find(v=>String(v.id)===String(o.rutaId));if(r)return r;}
    if(o.ruta){const r=destinos.find(v=>Logica.esLaRuta(v,o.ruta));if(r)return r;}
    return null;};
-  const grupos=new Map();
-  for(const x of res){const d=busca(x.o),k=x.r.id+'>'+(d?d.id:'?'+x.o.fecha);
+  const conDriver=o=>o.ruta&&viejas.some(v=>!Logica.esEditable(v)&&Logica.esLaRuta(v,o.ruta));
+  const grupos=new Map();let quitados=0;
+  for(const x of res){
+   // fuera: lo que ya salió con un driver o estaba en una ruta con driver (ya entregadas, intentadas…), salvo lo anotado por la app
+   if(x.o.por!=='anotado'&&(x.o.salio||conDriver(x.o))){quitados++;continue;}
+   const d=busca(x.o),k=x.r.id+'>'+(d?d.id:'?'+x.o.fecha);
    if(!grupos.has(k))grupos.set(k,{k,origen:x.r,destino:d?String(d.id):'',fecha:d?d._f:x.o.fecha,rutaLog:x.o.ruta,por:x.o.por,items:[]});
    grupos.get(k).items.push(x);}
-  dev={ciudad:c,fecha:hoy,dias,destinos,grupos:[...grupos.values()].sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))),elegidos:new Set(),revisados:items.length,fallos};
+  dev={ciudad:c,fecha:hoy,dias,destinos,grupos:[...grupos.values()].sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha))),elegidos:new Set(),revisados:items.length,fallos,quitados};
   dev.grupos.forEach(g=>{if(g.destino)dev.elegidos.add(g.k);});
   pintarDev();
  }catch(x){if(!x.config&&!x.sesion)err('err',x.message);}
@@ -2212,11 +2219,12 @@ $('dev-buscar').onclick=async()=>{
 function pintarDev(){
  const box=$('dev-res');
  if(!dev||!cargado||dev.fecha!==cargado.fecha||dev.ciudad!==cargado.ciudad){dev=null;box.innerHTML='';return;}
- const D=dev,aviso=D.fallos?`<p class="sub">No pude leer el historial de ${num(D.fallos)} paquete(s); esos se quedan donde están.</p>`:'';
- if(!D.grupos.length){box.innerHTML=`<p class="listo" style="margin-top:12px">✓ Revisé ${num(D.revisados)} paquetes: todos son de este día.</p>${aviso}`;return;}
+ const D=dev,aviso=(D.fallos?`<p class="sub">No pude leer el historial de ${num(D.fallos)} paquete(s); esos se quedan donde están.</p>`:'')
+  +(D.quitados?`<p class="sub">No toqué ${num(D.quitados)} paquete(s) de días anteriores que ya habían salido con un driver (no vienen de una ruta sin driver).</p>`:'');
+ if(!D.grupos.length){box.innerHTML=`<p class="listo" style="margin-top:12px">✓ Revisé ${num(D.revisados)} paquetes: ninguno viene de una ruta sin driver de días anteriores.</p>${aviso}`;return;}
  const total=D.grupos.reduce((s,g)=>s+g.items.length,0);
  const ops=g=>`<option value="">Elige a qué ruta regresan</option>${D.destinos.map(r=>`<option value="${r.id}"${String(g.destino)===String(r.id)?' selected':''}>${esc(r.name)} · ${esc(fCh(r._f))}${r.driverId?' (con driver)':''}</option>`).join('')}`;
- box.innerHTML=`<p style="margin:12px 0 4px">De ${num(D.revisados)} paquetes, <b>${num(total)}</b> son de días anteriores.</p>${aviso}
+ box.innerHTML=`<p style="margin:12px 0 4px">De ${num(D.revisados)} paquetes, <b>${num(total)}</b> vienen de rutas sin driver de días anteriores.</p>${aviso}
   ${D.grupos.map(g=>{const on=D.elegidos.has(g.k);return `<div class="vieja${on?'':' off'}">
    <label class="arriba"><input type="checkbox" data-devg="${esc(g.k)}"${on?' checked':''}><span>De <b>${esc(g.origen.name)}</b> · paquetes del ${esc(fCh(g.fecha))}${g.rutaLog?` <small>(estaban en ${esc(g.rutaLog)})</small>`:g.por==='llegada'?' <small>(llegaron ese día)</small>':''}</span><b>${num(g.items.length)}</b></label>
    <select data-devd="${esc(g.k)}" aria-label="Ruta a la que regresan">${ops(g)}</select>
