@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B1530">
+<meta name="theme-color" content="#F7F5F0">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="AFLEX PDA">
@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="iconos/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <title>AFLEX PDA</title>
 <style>
 :root{
@@ -183,6 +183,55 @@ dialog h2{font-size:22px;margin-bottom:8px}
 #impresion .firmas div{border-top:1px solid #000;padding-top:4px;font-size:10pt}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
+<style id="porcelana">
+/* Porcelana pulida (dic 2026): mismo diseño que AFLEX Huntsville y Tuscaloosa. Solo cambia el aspecto. */
+:root{
+ --fondo:#F7F5F0;--hoja:#FFFFFF;--hoja2:#F1EEE7;--tinta:#1B1F2A;--tinta2:#5E6472;--linea:#E3DFD6;
+ --azul:#1F3A8A;--amarillo:#1F3A8A;--verde:#2F6B4F;--rojo:#B4232C;--naranja:#9A5B00;color-scheme:light;
+}
+body{font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:0}
+:focus-visible{outline:3px solid #1F3A8A55}
+h1,h2,h3{font-weight:700;letter-spacing:-.01em}
+.barra{border-bottom:1px solid var(--linea)}
+.chip-estado,.redondo,.mini{background:var(--hoja);border:1px solid var(--linea)}
+.hoja{border:1px solid var(--linea);border-radius:20px}
+.btn{border-radius:999px}
+.btn-pri,.btn-azul{background:#1F3A8A;color:#fff}
+.btn-suave{background:var(--hoja);color:var(--tinta);border:1px solid var(--linea)}
+.btn-rojo{background:#B4232C;color:#fff}
+input[type=text],input[type=password],input[type=email],input[type=url],input[type=date],select,textarea{background:#fff}
+.entrada input{background:#fff;border:2px solid #1F3A8A;border-radius:16px;font-family:Manrope,sans-serif}
+.entrada .teclado[aria-pressed=true]{background:#1F3A8A;color:#fff}
+.err{background:#FBE9E1;color:#8A2A12}
+/* resultado del escaneo: colores llenos que se leen de lejos */
+.resultado{border:1px solid var(--linea)}
+.resultado .grande{font:700 40px/1.02 Manrope,sans-serif;letter-spacing:-.02em}
+.resultado .trk{font:600 19px/1.2 Manrope,sans-serif;letter-spacing:.02em}
+.resultado.verde{background:#2F6B4F;color:#fff;border-color:#2F6B4F}
+.resultado.amarillo{background:#F2C14E;color:#1B1F2A;border-color:#F2C14E}
+.resultado.rojo{background:#B4232C;color:#fff;border-color:#B4232C}
+.resultado.naranja{background:#C96A12;color:#fff;border-color:#C96A12}
+.resultado.azul{background:#1F3A8A;color:#fff;border-color:#1F3A8A}
+.ensenar .opc button.reset{background:#2F6B4F;color:#fff}
+.fila-nueva .crear{background:#1F3A8A;color:#fff}
+.contadores button{background:var(--hoja);border:1px solid var(--linea)}
+.contadores b{font:300 32px/1 Manrope,sans-serif;letter-spacing:-.03em;color:var(--tinta)}
+.c-verde b{color:#2F6B4F}.c-rojo b{color:#B4232C}.c-amar b{color:#9A5B00}
+.punto.espera{background:#C98A00}
+.fila-p{background:transparent;border-bottom:1px solid var(--linea);border-radius:0;padding:12px 2px}
+.p-verde{background:#E3F1E9;color:#2F6B4F}.p-rojo{background:#FBE3E3;color:#9B1C1C}.p-amar{background:#FBF1DD;color:#9A5B00}.p-azul{background:#E8ECF7;color:#1F3A8A}.p-gris{background:#F1EEE7;color:#5E6472}
+.seg{background:var(--hoja2)}
+.seg button[aria-pressed=true]{background:#fff;color:#1B1F2A;box-shadow:0 1px 2px rgba(27,31,42,.12)}
+.bolsaRts{border:1px solid var(--linea)}
+.tabs{background:#fff;border-top:1px solid var(--linea);box-shadow:none}
+.tab[aria-current=page]{background:transparent;color:#1F3A8A;font-weight:800}
+.tab[aria-current=page]::after{content:"";width:5px;height:5px;border-radius:50%;background:#1F3A8A}
+dialog::backdrop{background:rgba(27,31,42,.45)}
+dialog .panel{background:#fff}
+.prog{background:var(--hoja2)}.prog i{background:#1F3A8A}
+.cuenta{background:var(--hoja);border:1px solid var(--linea)}
+</style>
+
 </head>
 <body>
 <header class="barra">
