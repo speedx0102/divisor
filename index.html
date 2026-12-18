@@ -2664,12 +2664,12 @@ function pintarLetras(){
  const R=rutas.filter(r=>(r.deliverDate||cargado.fecha)===cargado.fecha),cuenta={};
  for(const r of R)if(r.alias&&ltCambiable(r))cuenta[r.alias]=(cuenta[r.alias]||0)+1;
  const rep=Object.entries(cuenta).filter(([,c])=>c>1);
- $('lt-dia').textContent=nombreFecha(cargado.fecha);
+ $('lt-dia').textContent=`${cargado.ciudad==='BNA03A'?'Columbia':cargado.ciudad} · ${nombreFecha(cargado.fecha)}`;
  $('lt-aviso').textContent=rep.length?'Letras repetidas en rutas que todavía no salen: '+rep.map(([a,c])=>`«${a}» en ${c}`).join(', ')+'.':'';show('lt-aviso',!!rep.length);
  for(const id of [...LT.sel])if(!R.some(r=>r.id===id&&ltCambiable(r)))LT.sel.delete(id);
  const orden=[...R].sort((a,b)=>(ltCambiable(b)-ltCambiable(a))||((cuenta[b.alias]>1)-(cuenta[a.alias]>1))||String(a.name).localeCompare(String(b.name)));
  $('lt-lista').innerHTML=orden.length?orden.map(r=>{const ok=ltCambiable(r),m=LT.sel.has(r.id);
-  return `<label class="lt-fila${ok?'':' no'}${m?' marcada':''}"><input type="checkbox" data-lt="${r.id}"${m?' checked':''}${ok?'':' disabled'} aria-label="Seleccionar ${esc(r.name)}">${ltLetra(r.alias,cuenta[r.alias]>1?'rep':'')}<span class="lt-q"><b>${esc(r.name)}</b><small>${esc([String(r.driver||'').trim()||'Sin driver',ltEstado(r.status),(r.total||0)+' paquetes'].join(' · '))}${ok?'':' · ya no se puede cambiar'}</small></span></label>`;}).join(''):'<p class="sub">No hay rutas este día.</p>';
+  return `<label class="lt-fila${ok?'':' no'}${m?' marcada':''}"><input type="checkbox" data-lt="${r.id}"${m?' checked':''}${ok?'':' disabled'} aria-label="Seleccionar ${esc(r.name)}">${ltLetra(r.alias,cuenta[r.alias]>1?'rep':'')}<span class="lt-q"><b>${esc(r.name)}</b><small>${esc([String(r.driver||'').trim()||'Sin driver',ltEstado(r.status),(r.total||0)+' paquetes'].join(' · '))}${ok?'':' · ya no se puede cambiar'}</small></span></label>`;}).join(''):`<p class="sub">No hay rutas de ${esc(cargado.ciudad==='BNA03A'?'Columbia':cargado.ciudad)} para ${esc(nombreFecha(cargado.fecha))}. Cambia la ciudad o el día arriba (botón «${esc(cargado.ciudad)} · …»).</p>`;
  document.querySelectorAll('[data-lt]').forEach(c=>c.onchange=()=>{const id=+c.dataset.lt;c.checked?LT.sel.add(id):LT.sel.delete(id);c.closest('.lt-fila').classList.toggle('marcada',c.checked);ltBoton();});
  ltBoton();pintarHistLetras();
 }
