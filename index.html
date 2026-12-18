@@ -398,6 +398,18 @@ dialog .panel{background:var(--hoja)}
 .abajo:not(.hidden){animation:subirBarra .35s var(--suave) both}
 @keyframes subirBarra{from{transform:translateY(100%)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+.lt-fila{display:flex;align-items:center;gap:12px;border:1.5px solid var(--linea);border-radius:16px;padding:10px 12px;margin-top:8px;background:var(--hoja);cursor:pointer}
+.lt-fila.marcada{border-color:var(--azul);box-shadow:0 0 0 1px var(--azul) inset}.lt-fila.no{opacity:.5;cursor:default}
+.lt-fila input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--azul)}
+.lt-letra{width:34px;height:34px;flex:none;border-radius:50%;background:#1677ff;color:#fff;display:inline-grid;place-items:center;font-weight:800;font-size:15px}
+.lt-letra.sin{background:var(--fondo);color:var(--tinta2);border:1.5px solid var(--linea)}.lt-letra.rep{background:var(--rojo)}
+.lt-q{flex:1;min-width:0}.lt-q b{display:block;overflow-wrap:anywhere;font-size:15px}.lt-q small{display:block;color:var(--tinta2);font-size:13px}
+.lt-item{border-top:1px solid var(--linea);padding:14px 0;display:flex;flex-direction:column;gap:8px}
+.lt-cab{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.lt-par{display:grid;grid-template-columns:auto auto 1fr;gap:6px 10px;align-items:center;font-size:14px}.lt-par .lt-letra,.lt-ul .lt-letra{width:26px;height:26px;font-size:12.5px}
+.lt-ul{list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:6px}.lt-ul li{display:flex;align-items:center;gap:8px;font-size:14px;overflow-wrap:anywhere}
+.lt-acc{display:flex;gap:8px;flex-wrap:wrap}.lt-acc .btn{flex:1}
+#lt-cambiar{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom));margin-top:14px;box-shadow:var(--sombra)}
 </style>
 </head>
 <body>
@@ -458,6 +470,7 @@ dialog .panel{background:var(--hoja)}
     <button class="tile t-amar" data-ir="dividir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3v12M18 9v12M6 15c0-4 12-2 12-6"/></svg><b>Dividir y nombrar</b><span id="tl-dividir">&nbsp;</span></button>
     <button class="tile t-azul" data-ir="repartir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="16" r="3"/><path d="M4 20c0-3 2-5 4-5M20 4c0 3-2 5-4 5"/></svg><b>Repartir entre drivers</b><span id="tl-repartir">&nbsp;</span></button>
     <button class="tile" data-ir="traer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h13M11 6l6 6-6 6M21 4v16"/></svg><b>Días pasados</b><span>Traer o devolver</span></button>
+    <button class="tile" data-ir="letras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 16l3-8 3 8M10 13.5h4"/></svg><b>Letras</b><span>Cambiar letras repetidas</span></button>
     <button class="tile" id="tile-drivers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><b>Drivers</b><span>Lista de la ciudad</span></button>
    </div>
    <div class="herramientas">
@@ -521,6 +534,21 @@ dialog .panel{background:var(--hoja)}
     <div id="dev-res"></div>
    </div>
   </div>
+  <!-- LETRAS -->
+  <div id="v-letras" class="vista hidden">
+   <div class="hoja">
+    <h3>Letras de las rutas · <span id="lt-dia"></span></h3>
+    <p class="sub">SpeedX pone la letra del circulito al dividir. Cuando un batch pasa de 26 rutas, repite la «a». Marca las rutas que quieres con letra distinta: se les da letra nueva (A, B, C…) y se devuelven al mismo driver.</p>
+    <div id="lt-aviso" class="err hidden"></div>
+    <div id="lt-lista"></div>
+    <button id="lt-cambiar" class="btn btn-pri btn-ancho" disabled>Elige las rutas</button>
+   </div>
+   <div class="hoja">
+    <h3>Historial</h3>
+    <p class="sub">Cada cambio guarda cómo estaba cada ruta. Si te equivocaste, toca «Deshacer»: los paquetes vuelven a su ruta y su letra de antes, con el mismo driver.</p>
+    <div id="lt-hist"></div>
+   </div>
+  </div>
  </section>
 </main>
 
@@ -536,6 +564,24 @@ dialog .panel{background:var(--hoja)}
   <button id="unir" class="btn btn-pri">Unir</button>
  </div>
 </div>
+
+<dialog id="lt-conf">
+ <div class="panel">
+  <div class="agarre"></div>
+  <h2>¿Poner letras nuevas?</h2>
+  <div id="lt-conf-txt"></div>
+  <p class="sub" style="margin-top:12px">Los paquetes pasan a rutas nuevas con su letra y se asignan al mismo driver. Cada driver tendrá que aceptar su ruta otra vez. Las rutas viejas quedan vacías y no se borran, para poder deshacer: bórralas en SpeedX cuando estés seguro. Deja la app abierta hasta que termine.</p>
+  <div class="fila"><button id="lt-conf-no" class="btn btn-suave">Cancelar</button><button id="lt-conf-si" class="btn btn-pri">Sí, cambiar</button></div>
+ </div>
+</dialog>
+<dialog id="lt-des">
+ <div class="panel">
+  <div class="agarre"></div>
+  <h2>¿Deshacer el cambio de letras?</h2>
+  <p class="sub">Los paquetes vuelven a sus rutas de antes, con su letra de antes, y se asignan otra vez a los mismos drivers (tendrán que aceptar de nuevo). Si alguna ruta vieja ya la borraste, esos paquetes se quedan donde están.</p>
+  <div class="fila"><button id="lt-des-no" class="btn btn-suave">Cancelar</button><button id="lt-des-si" class="btn btn-pri">Sí, deshacer</button></div>
+ </div>
+</dialog>
 
 <dialog id="confirmar">
  <div class="panel">
@@ -1775,7 +1821,7 @@ $('login-form').onsubmit=async e=>{
 $('logout').onclick=()=>{token='';store.del('token');plan=null;show('plan',false);$('ajustes').close();mostrarLogin();};
 
 // ---------- pantallas (inicio, dividir, repartir, traer) con transiciones
-const TITULOS={dividir:'Dividir',repartir:'Repartir',traer:'Días pasados'};
+const TITULOS={dividir:'Dividir',repartir:'Repartir',traer:'Días pasados',letras:'Letras'};
 let vista='inicio';
 const pocoMovimiento=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function ir(v,{atras=false,historial=true}={}){
@@ -1790,6 +1836,7 @@ function ir(v,{atras=false,historial=true}={}){
  window.scrollTo({top:0,behavior:'instant'});
  actualizarFinal();
  if(v==='traer'&&typeof pintarTraer==='function'){pintarTraer();pintarDevRutas();pintarDev();}
+ if(v==='letras'&&typeof pintarLetras==='function')pintarLetras();
 }
 document.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>ir(b.dataset.ir));
 $('atras').onclick=()=>{if(history.state&&history.state.v)history.back();else ir('inicio',{atras:true});};
@@ -1918,6 +1965,7 @@ function replanear(){
  plan.no_editables=rutas.filter(r=>!Logica.esEditable(r)).map(r=>({nombre:r.name,paquetes:r.total,driver:r.driver||''}));
  const rp=repartidas();plan.repartidas=rutas.filter(r=>Logica.esEditable(r)&&rp.has(String(r.id))).map(r=>({id:r.id,nombre:r.name,paquetes:((detalles[r.id]||{}).items||[]).filter(i=>i.trackingNo).length}));
  sel.clear();pintar();
+ if(vista==='letras'&&typeof pintarLetras==='function')pintarLetras();
 }
 async function uniones(c){
  if(!cargado)return;
@@ -2595,6 +2643,164 @@ $('drv-aflex').onclick=async()=>{
 };
 
 inicio();
+</script>
+<script>
+/* ---------- Letras (v1.9): darle letra nueva a las rutas que elijas, con historial para deshacer ----------
+   SpeedX pone la letra (alias) al dividir una ruta, en orden dentro de cada batch: A…Z y después repite «a».
+   Para dar letras nuevas: se quita el driver, se pasan los paquetes a una ruta vacía nueva, se divide
+   (SpeedX da A, B, C…), se nombra cada parte y se devuelve a su driver. Las rutas viejas quedan vacías y
+   NO se borran: así «Deshacer» devuelve cada paquete a su ruta y su letra de antes. */
+const LT={sel:new Set(),corriendo:false};
+const LT_NO=/DELIVER|^LOADING$|COMPLET|CLOS|CANCEL|FINISH/i;
+const ltCambiable=r=>(r.total||r.parcelCount||0)>0&&!LT_NO.test(r.status||'');
+const ltSufijo=n=>{n=String(n||'').trim();return n.includes(':')?n.replace(/^[^:]*:[A-Za-z]{1,2}\s*/,'').trim():n;};
+const ltEstado=s=>({TO_BE_ACCEPTED:'Por aceptar',ACCEPTED:'Aceptada',PRE_LOADING:'Pre Loading',LOADING:'Cargando',DELIVERING:'Repartiendo',COMPLETED:'Terminada',ASSIGNED_TO_FLEET:'Sin driver',NEW:'Nueva'})[s]||s||'';
+const ltLetra=(a,c)=>`<span class="lt-letra${a?'':' sin'}${c?' '+c:''}" aria-label="${a?'Letra '+esc(a):'Sin letra'}">${esc(a||'–')}</span>`;
+const ltHora=()=>new Date().toLocaleTimeString('es-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit'});
+function ltHist(){estado.letras=estado.letras||[];return estado.letras;}
+
+function pintarLetras(){
+ if(!cargado){$('lt-lista').innerHTML='<p class="sub">Leyendo rutas de SpeedX…</p>';return;}
+ const R=rutas.filter(r=>(r.deliverDate||cargado.fecha)===cargado.fecha),cuenta={};
+ for(const r of R)if(r.alias&&ltCambiable(r))cuenta[r.alias]=(cuenta[r.alias]||0)+1;
+ const rep=Object.entries(cuenta).filter(([,c])=>c>1);
+ $('lt-dia').textContent=nombreFecha(cargado.fecha);
+ $('lt-aviso').textContent=rep.length?'Letras repetidas en rutas que todavía no salen: '+rep.map(([a,c])=>`«${a}» en ${c}`).join(', ')+'.':'';show('lt-aviso',!!rep.length);
+ for(const id of [...LT.sel])if(!R.some(r=>r.id===id&&ltCambiable(r)))LT.sel.delete(id);
+ const orden=[...R].sort((a,b)=>(ltCambiable(b)-ltCambiable(a))||((cuenta[b.alias]>1)-(cuenta[a.alias]>1))||String(a.name).localeCompare(String(b.name)));
+ $('lt-lista').innerHTML=orden.length?orden.map(r=>{const ok=ltCambiable(r),m=LT.sel.has(r.id);
+  return `<label class="lt-fila${ok?'':' no'}${m?' marcada':''}"><input type="checkbox" data-lt="${r.id}"${m?' checked':''}${ok?'':' disabled'} aria-label="Seleccionar ${esc(r.name)}">${ltLetra(r.alias,cuenta[r.alias]>1?'rep':'')}<span class="lt-q"><b>${esc(r.name)}</b><small>${esc([String(r.driver||'').trim()||'Sin driver',ltEstado(r.status),(r.total||0)+' paquetes'].join(' · '))}${ok?'':' · ya no se puede cambiar'}</small></span></label>`;}).join(''):'<p class="sub">No hay rutas este día.</p>';
+ document.querySelectorAll('[data-lt]').forEach(c=>c.onchange=()=>{const id=+c.dataset.lt;c.checked?LT.sel.add(id):LT.sel.delete(id);c.closest('.lt-fila').classList.toggle('marcada',c.checked);ltBoton();});
+ ltBoton();pintarHistLetras();
+}
+function ltBoton(){
+ const n=LT.sel.size;$('lt-cambiar').disabled=n<2||LT.corriendo||trabajando;
+ $('lt-cambiar').textContent=n<2?(n?'Elige al menos 2 rutas':'Elige las rutas'):`Poner letras nuevas a ${n} rutas`;
+}
+$('lt-cambiar').onclick=()=>{
+ const rs=rutas.filter(r=>LT.sel.has(r.id));if(rs.length<2)return;
+ if(rs.length>25){$('lt-aviso').textContent='Máximo 25 rutas a la vez: el abecedario tiene 26 letras.';show('lt-aviso',true);return;}
+ const L='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+ $('lt-conf-txt').innerHTML='<ul class="lt-ul">'+rs.map((r,k)=>`<li>${ltLetra(r.alias)} → ${ltLetra(L[k])} ${esc(r.name)}${r.driver?' · '+esc(String(r.driver).trim()):''}</li>`).join('')+'</ul>';
+ $('lt-conf').showModal();
+};
+$('lt-conf-no').onclick=()=>$('lt-conf').close();
+$('lt-conf-si').onclick=async()=>{
+ $('lt-conf').close();
+ const rs=rutas.filter(r=>LT.sel.has(r.id)),fecha=cargado.fecha;
+ const base=String(rs[0].name||'').split(':')[0].trim().slice(0,40)+'-L'+new Date().toLocaleTimeString('en-GB',{timeZone:'America/Chicago',hour:'2-digit',minute:'2-digit'}).replace(':','');
+ const dsp=rs.find(r=>r.dspId&&r.fleetId);if(!dsp){err('err','No encontré la flota de estas rutas en SpeedX.');return;}
+ const h={id:Date.now(),fecha,creado:Date.now(),usuario,estado:'cambiando',paso:'leer',base,nuevaId:null,dspId:dsp.dspId,fleetId:dsp.fleetId,
+  rutas:rs.map(r=>({o:{id:r.id,nombre:r.name,alias:r.alias||'',driver:String(r.driver||'').trim(),dspId:r.dspId,fleetId:r.fleetId,estado:r.status}})),log:[]};
+ ltHist().unshift(h);estado.letras=estado.letras.slice(0,15);LT.sel.clear();
+ await correrLetras(h);
+};
+
+// Asignar o quitar driver (quitar solo con quitarDriver: así lo permite la función de Supabase v1.9)
+async function ltDespachar(fecha,r,driverId){
+ const c={planDeliverDate:fecha,dspId:r.dspId,fleetId:r.fleetId,driverId:driverId??null,routeId:r.id,suppressWarnings:!driverId,...(driverId?{}:{quitarDriver:true})};
+ const j=await fn({accion:'speedx',metodo:'POST',ruta:'/dms-api/route/dispatch',cuerpo:c,token});
+ if(j.aviso&&driverId){await fn({accion:'speedx',metodo:'POST',ruta:'/dms-api/route/dispatch',cuerpo:{...c,suppressWarnings:true},token});return j.aviso;}
+ return '';
+}
+async function ltPasoCambio(h){
+ const R=h.rutas,dsp=x=>({dspId:x.o.dspId||h.dspId,fleetId:x.o.fleetId||h.fleetId});
+ if(h.paso==='leer'){
+  for(const x of R){const d=await SX.detalle(x.o.id);x.o.driverId=d.driverId??null;x.o.driver=String(d.driverName||x.o.driver||'').trim();x.o.n=(d.items||[]).length;}
+  h.paso='quitar';return 'Guardado cómo estaba cada ruta (driver y paquetes) antes del cambio.';
+ }
+ if(h.paso==='quitar'){
+  for(const x of R)if(x.o.driverId&&!x.quitado){await ltDespachar(h.fecha,{id:x.o.id,...dsp(x)},null);x.quitado=true;}
+  h.paso='crear';return `Se les quitó el driver a las ${R.length} rutas (SpeedX no deja mover paquetes de una ruta con driver).`;
+ }
+ if(h.paso==='crear'){
+  const fin=new Date(Date.parse(h.fecha+'T12:00:00Z')+864e5).toISOString().slice(0,10),buscar=async()=>(((await sxReq('GET','/dms-api/route/list',{startTime:h.fecha,endTime:fin,sidx:'id',order:'desc',facilityCode:(AREAS[ciudad]||{fac:ciudad}).fac,size:'20',page:'1',routeName:h.base}))||{}).content||[]).find(r=>r.name===h.base);
+  let n=await buscar();
+  if(!n){await sxReq('POST','/dms-api/route/addEmpty',null,{deliverDate:h.fecha,planDeliverDate:h.fecha,name:h.base,dspId:h.dspId,fleetId:h.fleetId});await new Promise(ok=>setTimeout(ok,1200));n=await buscar();}
+  if(!n)throw new Err('SpeedX no mostró la ruta nueva. Toca «Continuar».');
+  h.nuevaId=n.id;h.paso='mover';return 'Ruta vacía nueva creada: '+h.base+'.';
+ }
+ if(h.paso==='mover'){
+  const x=R.find(y=>!y.movidos);if(!x){h.paso='dividir';return '';}
+  const its=((await SX.detalle(x.o.id)).items||[]).filter(i=>i.trackingNo);
+  await SX.mover(x.o.id,h.nuevaId,its.map(i=>i.id));x.movidos=its.map(i=>i.trackingNo);
+  return `${its.length} paquetes de «${x.o.nombre}» pasados a la ruta nueva.`;
+ }
+ if(h.paso==='dividir'){
+  if(!h.partes){
+   const v=R.find(x=>!x.movidos.length);if(v)throw new Err(`«${v.o.nombre}» quedó sin paquetes. Toca «Deshacer» y vuelve a elegir.`);
+   h.partes=(await SX.dividir(h.nuevaId,R.map(x=>x.movidos))).map(p=>({id:p.id,alias:p.alias||''}));
+  }
+  const con=[];for(const p of h.partes)con.push({...p,trackings:((await SX.detalle(p.id)).items||[]).map(i=>i.trackingNo)});
+  const pares=Logica.emparejar(R.map(x=>({trackings:x.movidos})),con);
+  R.forEach((x,k)=>{const p=pares[k];if(!p||p.trackings.length!==x.movidos.length||x.movidos.some(t=>!p.trackings.includes(t)))throw new Err('Una parte no coincide con su ruta. Revisa en SpeedX y toca «Continuar».');
+   x.n={id:p.id,alias:p.alias,nombre:h.base+':'+p.alias+(ltSufijo(x.o.nombre)?' '+ltSufijo(x.o.nombre):'')};});
+  h.paso='nombrar';return `Dividida en ${R.length}: letras ${R.map(x=>x.n.alias).join(', ')}.`;
+ }
+ if(h.paso==='nombrar'){
+  const x=R.find(y=>!y.listo);if(!x){h.paso='listo';h.estado='hecho';return 'Terminado.';}
+  await SX.renombrar(x.n.id,x.n.nombre);
+  if(x.o.driverId)x.aviso=await ltDespachar(h.fecha,{id:x.n.id,...dsp(x)},x.o.driverId);
+  x.listo=true;return x.n.nombre+(x.o.driverId?' → asignada a '+x.o.driver:' (sin driver, como estaba)')+'.';
+ }
+ throw new Err('Paso desconocido: '+h.paso);
+}
+async function ltPasoDeshacer(h){
+ const x=h.rutas.find(y=>!y.vuelto),dsp=y=>({dspId:y.o.dspId||h.dspId,fleetId:y.o.fleetId||h.fleetId});
+ if(!x){h.estado='deshecho';h.paso='deshecho';h.deshecho_en=Date.now();return 'Deshecho: cada ruta volvió a su letra de antes.';}
+ let orig=null;try{orig=await SX.detalle(x.o.id);}catch(e){if(e.sesion||e.config)throw e;}
+ if(!orig||!orig.routeName){x.vuelto=true;x.noSePudo=true;return `«${x.o.nombre}» ya no existe en SpeedX (la borraron): sus paquetes se quedan en la ruta nueva.`;}
+ const fid=x.n&&x.n.id?x.n.id:h.nuevaId;
+ const fuente=fid?await SX.detalle(fid).catch(()=>null):null,mios=new Set(x.movidos||[]);
+ const its=((fuente&&fuente.items)||[]).filter(i=>i.trackingNo&&(x.n&&x.n.id?true:mios.has(i.trackingNo)));
+ if(fuente&&fuente.driverId)await ltDespachar(h.fecha,{id:fid,...dsp(x)},null);
+ if(its.length)await SX.mover(fid,x.o.id,its.map(i=>i.id));
+ if(orig.routeName!==x.o.nombre)await SX.renombrar(x.o.id,x.o.nombre);
+ if(x.o.driverId)await ltDespachar(h.fecha,{id:x.o.id,...dsp(x)},x.o.driverId);
+ x.vuelto=true;
+ return `${its.length} paquetes devueltos a «${x.o.nombre}» (letra ${x.o.alias||'—'})${x.o.driverId?' y asignada otra vez a '+x.o.driver:''}.`;
+}
+async function correrLetras(h){
+ if(LT.corriendo||trabajando)return;
+ LT.corriendo=true;trabajando=true;
+ const P=$('progreso');P.className='progreso';$('prog-titulo').textContent=h.estado==='deshaciendo'?'Deshaciendo el cambio de letras…':'Poniendo letras nuevas en SpeedX…';
+ $('prog-aviso').classList.remove('hidden');show('prog-cerrar',false);show('progreso',true);$('prog-barra').style.width='3%';
+ const tot=h.estado==='deshaciendo'?h.rutas.length+1:4+h.rutas.length*2;let hechos=0;
+ const log=t=>{if(!t)return;h.log.push(ltHora()+' · '+t);$('log').textContent=h.log.join('\n');$('prog-paso').textContent=t;hechos++;$('prog-barra').style.width=Math.min(96,Math.round(hechos/tot*100))+'%';};
+ let lock=null;try{lock=await navigator.wakeLock?.request('screen');}catch(e){}
+ const salir=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',salir);
+ let error='';
+ try{
+  await guardarEstado();
+  for(let v=0;v<120&&(h.estado==='cambiando'||h.estado==='deshaciendo');v++){
+   log(await (h.estado==='cambiando'?ltPasoCambio(h):ltPasoDeshacer(h)));
+   h.error='';await guardarEstado();   // cada paso queda guardado: si se corta, «Continuar» sigue desde aquí
+  }
+ }catch(x){error=x.message;h.error=error;log('ERROR: '+error);try{await guardarEstado();}catch(e){}}
+ finally{LT.corriendo=false;trabajando=false;window.removeEventListener('beforeunload',salir);try{lock&&lock.release();}catch(e){}}
+ $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
+ if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo';$('prog-paso').textContent=error+' En «Letras → Historial» toca «Continuar» para seguir donde quedó.';}
+ else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=h.estado==='deshecho'?'Cada ruta volvió a su letra de antes, con su driver.':'Cada ruta tiene su letra nueva y está asignada al mismo driver. Los drivers tienen que aceptar la ruta otra vez.';}
+ show('prog-cerrar',true);
+ cargar(true);
+}
+function pintarHistLetras(){
+ const H=ltHist();
+ if(!H.length){$('lt-hist').innerHTML='<p class="sub">Todavía no hay cambios de letras.</p>';return;}
+ const E={hecho:['p-verde','Hecho'],deshecho:['','Deshecho'],cambiando:['p-amar','Sin terminar'],deshaciendo:['p-amar','Deshaciendo, sin terminar']};
+ $('lt-hist').innerHTML=H.map(h=>{const [c,t]=E[h.estado]||['',h.estado];
+  const pend=h.estado==='cambiando'||h.estado==='deshaciendo';
+  return `<div class="lt-item"><div class="lt-cab"><b>${esc(new Date(h.creado).toLocaleString('es-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}${h.usuario?' · '+esc(h.usuario):''} · día ${esc(h.fecha)}</b><span class="pill ${c}">${t}</span></div>
+  ${h.deshecho_en?`<p class="sub" style="margin:0">Deshecho el ${esc(new Date(h.deshecho_en).toLocaleString('es-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</p>`:''}
+  ${h.error?`<p class="nota">Se detuvo: ${esc(h.error)}</p>`:''}
+  <div class="lt-par">${h.rutas.map(x=>`${ltLetra(x.o.alias)}${ltLetra(x.n&&x.n.alias)}<span>${esc((x.n&&x.n.nombre)||x.o.nombre)}${x.o.driver?' · '+esc(x.o.driver):''} · ${(x.movidos||[]).length||x.o.n||0} paq.${x.noSePudo?' · no se pudo devolver (la ruta vieja ya no existe)':''}</span>`).join('')}</div>
+  <details><summary class="sub" style="margin:0;cursor:pointer">Ver lo que se hizo, paso por paso</summary><div class="log">${esc((h.log||[]).join('\n'))}</div></details>
+  <div class="lt-acc">${pend?`<button class="btn btn-pri" data-lt-seguir="${h.id}">Continuar</button>`:''}${h.estado==='hecho'?`<button class="btn btn-suave" data-lt-deshacer="${h.id}">Deshacer</button>`:''}</div></div>`;}).join('');
+ document.querySelectorAll('[data-lt-seguir]').forEach(b=>b.onclick=()=>{const h=ltHist().find(x=>String(x.id)===b.dataset.ltSeguir);if(h)correrLetras(h);});
+ document.querySelectorAll('[data-lt-deshacer]').forEach(b=>b.onclick=()=>{const h=ltHist().find(x=>String(x.id)===b.dataset.ltDeshacer);if(!h)return;LT.deshacer=h;$('lt-des').showModal();});
+}
+$('lt-des-no').onclick=()=>$('lt-des').close();
+$('lt-des-si').onclick=async()=>{$('lt-des').close();const h=LT.deshacer;if(!h)return;h.estado='deshaciendo';h.paso='volver';h.error='';h.log.push(ltHora()+' · Deshacer pedido'+(usuario?' por '+usuario:'')+'.');await correrLetras(h);};
 </script>
 </body>
 </html>
