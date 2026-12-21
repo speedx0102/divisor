@@ -469,7 +469,7 @@ dialog .panel{background:var(--hoja)}
    <div class="mosaico">
     <button class="tile t-amar" data-ir="dividir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 3v12M18 9v12M6 15c0-4 12-2 12-6"/></svg><b>Dividir y nombrar</b><span id="tl-dividir">&nbsp;</span></button>
     <button class="tile t-azul" data-ir="repartir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="16" r="3"/><path d="M4 20c0-3 2-5 4-5M20 4c0 3-2 5-4 5"/></svg><b>Repartir entre drivers</b><span id="tl-repartir">&nbsp;</span></button>
-    <button class="tile" data-ir="traer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h13M11 6l6 6-6 6M21 4v16"/></svg><b>Días pasados</b><span>Traer o devolver</span></button>
+    <button class="tile" data-ir="traer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 12h13M11 6l6 6-6 6M21 4v16"/></svg><b>Unir días</b><span>Traer o devolver</span></button>
     <button class="tile" data-ir="letras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 16l3-8 3 8M10 13.5h4"/></svg><b>Letras</b><span>Cambiar letras repetidas</span></button>
     <button class="tile" id="tile-drivers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><b>Drivers</b><span>Lista de la ciudad</span></button>
    </div>
@@ -519,11 +519,15 @@ dialog .panel{background:var(--hoja)}
   <!-- TRAER DÍAS PASADOS -->
   <div id="v-traer" class="vista hidden">
    <div class="hoja" id="traer-sec">
-    <h3>Paquetes de días anteriores sin driver</h3>
-    <p class="sub">Busca rutas <b>sin driver</b> de los días antes de esta fecha. Tú eliges cuáles se unen y a qué ruta de este día van. No se borra ninguna ruta.</p>
+    <h3>Unir rutas de otro día</h3>
+    <p class="sub">Busca rutas <b>sin driver</b> de otro día y pasa sus paquetes a las rutas del día que tienes abierto. Tú eliges cuáles se unen y a qué ruta van. No se borra ninguna ruta.</p>
+    <p class="sub" id="traer-hacia" style="margin-top:6px"></p>
     <div class="paso-rep" style="margin:10px 0"><b>¿Cuántos días atrás?</b>
      <div class="contador"><button id="traer-menos" aria-label="Menos días">−</button><output id="traer-dias">7</output><button id="traer-mas" aria-label="Más días">+</button></div></div>
     <button id="traer-buscar" class="btn btn-azul btn-ancho">Buscar rutas sin driver</button>
+    <div class="paso-rep" style="margin:14px 0 6px"><b>…o de un día exacto</b>
+     <input type="date" id="traer-fecha" aria-label="Día de las rutas que quieres unir" style="font:inherit;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:inherit"></div>
+    <button id="traer-buscar-dia" class="btn btn-suave btn-ancho">Buscar rutas de ese día</button>
     <div id="traer-res"></div>
    </div>
    <div class="hoja" id="dev-sec" style="margin-top:14px">
@@ -1822,7 +1826,7 @@ $('login-form').onsubmit=async e=>{
 $('logout').onclick=()=>{token='';store.del('token');plan=null;show('plan',false);$('ajustes').close();mostrarLogin();};
 
 // ---------- pantallas (inicio, dividir, repartir, traer) con transiciones
-const TITULOS={dividir:'Dividir',repartir:'Repartir',traer:'Días pasados',letras:'Letras'};
+const TITULOS={dividir:'Dividir',repartir:'Repartir',traer:'Unir días',letras:'Letras'};
 let vista='inicio';
 const pocoMovimiento=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function ir(v,{atras=false,historial=true}={}){
@@ -2105,12 +2109,20 @@ $('traer-menos').onclick=()=>{if(diasAtras>1){diasAtras--;store.set('dias_atras'
 $('traer-mas').onclick=()=>{if(diasAtras<MAXDIAS){diasAtras++;store.set('dias_atras',diasAtras);pintarDias();}};
 pintarDias();
 const itemsDe=(det,r)=>((det[r.id]||{}).items||[]).filter(i=>i.trackingNo);
-$('traer-buscar').onclick=async()=>{
+function pintarHacia(){const e=$('traer-hacia');if(e)e.innerHTML=cargado?`Se pasan a las rutas del <b>${esc(fCh(cargado.fecha))}</b> (el día abierto). Para unir con otro día, cambia la fecha arriba.`:'';}
+$('traer-buscar').onclick=()=>{if(!cargado)return;const f0=cargado.fecha;buscarTraer($('traer-buscar'),Array.from({length:diasAtras},(_,i)=>diaAntes(f0,i+1)),`en ${diasAtras} ${diasAtras===1?'día':'días'}`,diasAtras);};
+$('traer-buscar-dia').onclick=()=>{
+ if(!cargado)return;const f=$('traer-fecha').value;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(f)){err('err','Elige el día de las rutas que quieres unir.');return;}
+ if(f===cargado.fecha){err('err','Ese es el mismo día que tienes abierto. Elige otro día, o cambia arriba la fecha a la que quieres pasar los paquetes.');return;}
+ buscarTraer($('traer-buscar-dia'),[f],`del ${fCh(f)}`,null);
+};
+async function buscarTraer(b,fechas,etiqueta,dias){
  if(trabajando||!cargado)return;
- const b=$('traer-buscar'),c=cargado.ciudad,f0=cargado.fecha,dias=diasAtras,viejas=[],det={};
+ const c=cargado.ciudad,f0=cargado.fecha,viejas=[],det={};
  b.disabled=true;err('err','');
  try{
-  for(let d=1;d<=dias;d++){const f=diaAntes(f0,d);b.textContent=`Buscando rutas del ${fCh(f)}… (${d} de ${dias})`;
+  for(let d=0;d<fechas.length;d++){const f=fechas[d];b.textContent=`Buscando rutas del ${fCh(f)}… (${d+1} de ${fechas.length})`;
    viejas.push(...(await SX.rutas(f,c)).filter(r=>Logica.esEditable(r)&&(r.total||r.parcelCount||0)>0));}
   const pend=[...viejas];let h=0;
   const w=async()=>{while(pend.length){const r=pend.shift();det[r.id]=await SX.detalle(r.id);h++;b.textContent=`Leyendo rutas sin driver… ${h} de ${viejas.length}`;}};
@@ -2119,11 +2131,11 @@ $('traer-buscar').onclick=async()=>{
   const vs=viejas.filter(r=>itemsDe(det,r).length)
    .sort((a,b)=>String(b.deliverDate||'').localeCompare(String(a.deliverDate||''))||String(a.name).localeCompare(String(b.name)));
   // Al principio todas van marcadas y «por código postal». Tú quitas las que no quieras o eliges otra ruta.
-  traer={ciudad:c,fecha:f0,dias,viejas:vs,det,elegidas:new Set(vs.map(r=>r.id)),destino:{},sueltos:''};
+  traer={ciudad:c,fecha:f0,dias,etiqueta,viejas:vs,det,elegidas:new Set(vs.map(r=>r.id)),destino:{},sueltos:''};
   pintarTraer();
  }catch(x){if(!x.config&&!x.sesion)err('err',x.message);}
- finally{b.disabled=false;if(traer)b.textContent=`Buscar otra vez (${diasAtras} ${diasAtras===1?'día':'días'})`;else pintarDias();}
-};
+ finally{b.disabled=false;$('traer-buscar-dia').textContent='Buscar rutas de ese día';pintarDias();if(traer&&dias)b.textContent=`Buscar otra vez (${diasAtras} ${diasAtras===1?'día':'días'})`;}
+}
 // Plan de lo que se va a mover según lo que elegiste.
 function planElegido(){
  const t=traer,hoy=rutasParaPlan();
@@ -2140,16 +2152,16 @@ function planElegido(){
  return {mover:p.mover.concat(fijos),sinDestino:p.sinDestino};
 }
 function pintarTraer(){
- const box=$('traer-res');
+ const box=$('traer-res');pintarHacia();
  if(!traer||!cargado||traer.fecha!==cargado.fecha||traer.ciudad!==cargado.ciudad){traer=null;box.innerHTML='';pintarDias();return;}
  const t=traer;
- if(!t.viejas.length){box.innerHTML=`<p class="listo">✓ No hay rutas sin driver con paquetes en los ${t.dias} ${t.dias===1?'día':'días'} anteriores.</p>`;return;}
+ if(!t.viejas.length){box.innerHTML=`<p class="listo">✓ No hay rutas sin driver con paquetes ${t.dias?`en los ${t.dias} ${t.dias===1?'día':'días'} anteriores`:esc(t.etiqueta)}.</p>`;return;}
  const hoyEd=rutas.filter(r=>Logica.esEditable(r)&&r.id in detalles).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
  if(t.sueltos&&!hoyEd.some(r=>String(r.id)===String(t.sueltos)))t.sueltos='';
  const p=planElegido(),sueltos=p.sinDestino.reduce((s,g)=>s+g.items.length,0);
  const nEleg=t.viejas.filter(r=>t.elegidas.has(r.id)).length,pkEleg=t.viejas.filter(r=>t.elegidas.has(r.id)).reduce((s,r)=>s+itemsDe(t.det,r).length,0);
  const ops=(sel)=>`<option value="">Por código postal (automático)</option>${hoyEd.map(r=>`<option value="${r.id}"${String(sel)===String(r.id)?' selected':''}>Todo a ${esc(r.name)}</option>`).join('')}`;
- box.innerHTML=`<p style="margin:12px 0 4px"><b>${num(t.viejas.length)}</b> ${t.viejas.length===1?'ruta':'rutas'} sin driver en ${t.dias} ${t.dias===1?'día':'días'}. Elegidas: <b>${num(nEleg)}</b> con <b>${num(pkEleg)}</b> paquetes.</p>
+ box.innerHTML=`<p style="margin:12px 0 4px"><b>${num(t.viejas.length)}</b> ${t.viejas.length===1?'ruta':'rutas'} sin driver ${esc(t.etiqueta||'')}. Elegidas: <b>${num(nEleg)}</b> con <b>${num(pkEleg)}</b> paquetes.</p>
   <div class="todas"><button class="mini" id="traer-todas">Marcar todas</button><button class="mini" id="traer-ninguna">Quitar todas</button></div>
   ${t.viejas.map(r=>{const on=t.elegidas.has(r.id);return `<div class="vieja${on?'':' off'}">
    <label class="arriba"><input type="checkbox" data-vieja="${r.id}"${on?' checked':''}><span>${esc(r.name)} <small>(${esc(fCh(r.deliverDate))})</small></span><b>${num(itemsDe(t.det,r).length)}</b></label>
@@ -2159,7 +2171,7 @@ function pintarTraer(){
    <label class="campo">¿Qué hago con estos?<select id="traer-sueltos"><option value="">Dejarlos donde están</option>${hoyEd.map(r=>`<option value="${r.id}"${String(t.sueltos)===String(r.id)?' selected':''}>Pasarlos a ${esc(r.name)}</option>`).join('')}</select></label></div>`:''}
   <button id="traer-hacer" class="btn btn-pri btn-ancho" style="margin-top:10px"></button>`;
  const total=p.mover.reduce((s,m)=>s+m.n,0)+(t.sueltos?sueltos:0),btn=$('traer-hacer');
- btn.textContent=total?`Pasar ${num(total)} paquetes a las rutas de este día`:'Elige al menos una ruta';btn.disabled=!total;btn.onclick=hacerTraer;
+ btn.textContent=total?`Pasar ${num(total)} paquetes a las rutas del ${fCh(t.fecha)}`:'Elige al menos una ruta';btn.disabled=!total;btn.onclick=hacerTraer;
  document.querySelectorAll('[data-vieja]').forEach(i=>i.onchange=()=>{const id=+i.dataset.vieja;i.checked?t.elegidas.add(id):t.elegidas.delete(id);pintarTraer();});
  document.querySelectorAll('[data-vdest]').forEach(s=>s.onchange=()=>{t.destino[+s.dataset.vdest]=s.value;pintarTraer();});
  $('traer-todas').onclick=()=>{t.viejas.forEach(r=>t.elegidas.add(r.id));pintarTraer();};
