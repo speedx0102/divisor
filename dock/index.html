@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F7F5F0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Left on dock">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="iconos/icon-192.png">
+<link rel="apple-touch-icon" href="iconos/icon-180.png">
+<link rel="preconnect" href="https://aflex-portal.aflex124578.workers.dev" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<title>AFLEX Dock · Huntsville</title>
+<style>
+/* Porcelana pulida: misma familia que AFLEX PDA */
+:root{--fondo:#F7F5F0;--hoja:#fff;--hoja2:#F1EEE7;--tinta:#1B1F2A;--tinta2:#5E6472;--linea:#E3DFD6;--azul:#1F3A8A;--verde:#2F6B4F;--rojo:#B4232C;--ambar:#F2C14E;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--fondo);color:var(--tinta);font:16px/1.4 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #1F3A8A55;outline-offset:2px}
+.hidden{display:none!important}
+h1,h2{margin:0;line-height:1.15;letter-spacing:-.01em}
+.barra{position:sticky;top:0;z-index:5;background:var(--fondo);border-bottom:1px solid var(--linea);display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.marca{flex:1;min-width:0;font-weight:800;font-size:20px;line-height:1.1}
+.marca small{display:block;font-size:13px;font-weight:600;color:var(--tinta2)}
+main{max-width:640px;margin:0 auto;padding:12px 14px calc(32px + env(safe-area-inset-bottom))}
+.btn{border:1px solid transparent;border-radius:999px;min-height:52px;padding:10px 20px;font-weight:700;font-size:17px;cursor:pointer;background:var(--azul);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.suave{background:var(--hoja);color:var(--tinta);border-color:var(--linea)}
+.mini{border:1px solid var(--linea);background:var(--hoja);border-radius:999px;min-height:44px;padding:8px 16px;font-weight:700;font-size:15px;cursor:pointer}
+.hoja{background:var(--hoja);border:1px solid var(--linea);border-radius:20px;padding:16px;margin-top:12px}
+label.campo{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:var(--tinta2);margin-bottom:12px}
+input[type=email],input[type=password],input[type=date],textarea{width:100%;background:#fff;border:1.5px solid var(--linea);border-radius:14px;padding:12px 14px;font-size:17px;color:var(--tinta)}
+.err{background:#FBE9E1;color:#8A2A12;border-radius:12px;padding:12px 14px;margin:10px 0 0;font-weight:600}
+.entrada{display:flex;gap:8px}
+.entrada input{flex:1;min-width:0;height:62px;border:2px solid var(--azul);border-radius:16px;background:#fff;padding:0 14px;font-size:19px;font-weight:700}
+.entrada button{min-height:62px;flex:none;border-radius:16px;padding:0 16px}
+.entrada svg{width:26px;height:26px;display:block}
+[aria-pressed=true]{background:var(--azul)!important;color:#fff!important}
+.cola{color:var(--tinta2);font-size:14px;min-height:1.4em;margin:6px 2px}
+.res{border:1px solid var(--linea);border-radius:22px;background:var(--hoja);padding:18px;min-height:190px;display:flex;flex-direction:column;gap:6px}
+.res .grande{font-weight:800;font-size:36px;line-height:1.04;letter-spacing:-.02em}
+.res .trk{font-weight:700;font-size:18px;word-break:break-all}
+.res .det{font-weight:600;font-size:17px}
+.res .msg{font-size:14px;opacity:.9;word-break:break-word}
+.res.verde{background:var(--verde);border-color:var(--verde);color:#fff}
+.res.rojo{background:var(--rojo);border-color:var(--rojo);color:#fff}
+.res.ambar{background:var(--ambar);border-color:var(--ambar)}
+.res.azul{background:var(--azul);border-color:var(--azul);color:#fff}
+@media (prefers-reduced-motion:no-preference){.res.nuevo{animation:l .35s ease-out}@keyframes l{0%{transform:scale(.97);opacity:.6}100%{transform:none;opacity:1}}}
+.cont{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.cont button{background:var(--hoja);border:1px solid var(--linea);border-radius:16px;padding:10px 6px;cursor:pointer;text-align:center}
+.cont b{display:block;font-size:28px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
+.cont span{font-size:13px;font-weight:600}
+.cont .v b{color:var(--verde)}.cont .r b{color:var(--rojo)}
+.cont [aria-pressed=true] b{color:#fff}
+.dia{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dia h2{flex:1 1 120px;font-size:20px}.dia input{width:auto}
+.fila{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--linea);padding:12px 0}
+.fila>div{flex:1;min-width:0}
+.fila b{word-break:break-all}
+.fila small{display:block;color:var(--tinta2);font-size:13.5px}
+.fila time{flex:none;color:var(--tinta2);font-size:13.5px;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;margin:3px 0}
+.pv{background:#E3F1E9;color:#2F6B4F}.pr{background:#FBE3E3;color:#9B1C1C}
+.vacio{color:var(--tinta2);text-align:center;padding:22px 8px;margin:0}
+dialog{border:0;border-radius:22px;padding:18px;width:min(480px,calc(100vw - 24px));color:var(--tinta)}
+dialog::backdrop{background:rgba(27,31,42,.45)}
+.acc{display:flex;gap:10px;margin-top:12px}.acc .btn{flex:1}
+</style>
+</head>
+<body>
+<header class="barra"><div class="marca">AFLEX Dock<small id="quien">Left on dock · Huntsville</small></div><button id="salir" class="mini hidden" type="button">Salir</button></header>
+<main>
+ <section id="v-login" class="hidden">
+  <form id="f-login" class="hoja">
+   <h1 style="font-size:24px;margin-bottom:6px">Entrar</h1>
+   <p style="margin:0 0 14px;color:var(--tinta2)">Usa tu cuenta del AFLEX Managers Portal.</p>
+   <label class="campo">Correo<input id="correo" type="email" autocomplete="username" autocapitalize="none" required></label>
+   <label class="campo">Contraseña<input id="clave" type="password" autocomplete="current-password" required></label>
+   <button class="btn" style="width:100%" type="submit">Entrar</button>
+   <div id="login-err" class="err hidden" role="alert"></div>
+  </form>
+ </section>
+ <section id="v-app" class="hidden">
+  <form id="f-scan" class="entrada" autocomplete="off">
+   <input id="scan" type="text" inputmode="none" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Escanea el paquete" aria-label="Tracking del paquete">
+   <button id="teclado" class="btn suave" type="button" aria-label="Escribir con el teclado" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
+   <button class="btn" type="submit">OK</button>
+  </form>
+  <div class="cola" id="cola" aria-live="polite"></div>
+  <div id="res" class="res" aria-live="assertive"><div class="grande">Listo para escanear</div><div class="det">Cada paquete entra a Left on dock de Huntsville.</div></div>
+  <div class="cont" id="cont">
+   <button type="button" data-f="todos"><b id="n-todos">0</b><span>Escaneados</span></button>
+   <button type="button" data-f="ok" class="v"><b id="n-ok">0</b><span>En left on dock</span></button>
+   <button type="button" data-f="mal" class="r"><b id="n-mal">0</b><span>Con error</span></button>
+  </div>
+  <div class="hoja">
+   <div class="dia"><h2 id="titulo">Hoy</h2><input id="fecha" type="date" aria-label="Día"></div>
+   <div class="acc"><button id="excel" class="btn" type="button">Exportar Excel</button><button id="lista" class="btn suave" type="button">Pegar lista</button></div>
+   <div id="filas" style="margin-top:12px"></div>
+  </div>
+ </section>
+</main>
+<dialog id="d-lista"><h2 style="font-size:20px;margin-bottom:10px">Pegar una lista</h2><textarea id="lista-txt" rows="8" placeholder="Un tracking por línea" aria-label="Lista de trackings"></textarea><p id="lista-n" style="margin:8px 0 0;color:var(--tinta2)">0 trackings</p><div class="acc"><button id="lista-no" class="btn suave" type="button">Cancelar</button><button id="lista-si" class="btn" type="button" disabled>Meter a left on dock</button></div></dialog>
+<script src="logica.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
