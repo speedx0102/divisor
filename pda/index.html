@@ -369,6 +369,8 @@ dialog .panel{background:#fff}
  <label class="check"><input id="ctn-completar" type="checkbox"> Completar el contenedor al terminar</label>
  <div class="prog hidden" id="ctn-prog"><i id="ctn-barra"></i></div>
  <p id="ctn-estado" class="sub"></p>
+ <div id="ctn-malos" class="sub hidden" style="max-height:30vh;overflow:auto;overflow-wrap:anywhere"></div>
+ <button id="ctn-otra" class="btn btn-suave btn-ancho hidden"></button>
  <div id="ctn-err" class="err hidden"></div>
  <div class="fila"><button id="ctn-no" class="btn btn-suave">Cerrar</button><button id="ctn-si" class="btn btn-pri" disabled>Meter</button></div>
 </div></dialog>
@@ -555,6 +557,25 @@ async function conReintento(hacer){
   try{return await hacer();}
   catch(e){if(Fallas.esChoque(e.message)&&vez<4){await new Promise(ok=>setTimeout(ok,600*(vez+1)));continue;}throw e;}
  }
+}
+
+// «Invalid Status DISPATCH»: SpeedX aún tiene el paquete como despachado aunque ya tenga un Left on dock (visto el 29-dic-2026).
+// Se repite Left on dock UNA vez y se vuelve a escanear, solo si se recibió aquí hace menos de 4 horas o si la persona lo confirma:
+// uno más viejo podría estar otra vez en la calle con un driver.
+const esDespachado=m=>/invalid status dispatch/i.test(m||''),DOCK_VALE=4*3600e3;
+async function meterCtn(n,r,confirmado){
+ try{return await conReintento(()=>SX.meter(n,r.tracking));}
+ catch(e){
+  if(e.sesion||!esDespachado(e.message))throw e;
+  if(!confirmado&&!(Date.now()-Date.parse(r.read_at)<DOCK_VALE))throw new Err(e.message,{pideDock:true});
+ }
+ await conReintento(()=>SX.leftOnDock(r.tracking));
+ for(const ms of [1500,5000]){
+  await new Promise(ok=>setTimeout(ok,ms));
+  try{return await conReintento(()=>SX.meter(n,r.tracking));}
+  catch(e){if(e.sesion||!esDespachado(e.message))throw e;}
+ }
+ throw new Err('Invalid Status DISPATCH. Se repitió Left on dock y SpeedX lo sigue teniendo como despachado. Espera unos minutos e intenta otra vez.');
 }
 
 // ---------- AFLEX
@@ -1042,7 +1063,7 @@ $('b-informe').onclick=async()=>{
 
 // ---------- contenedor
 let ctnListo=null;
-$('b-ctn').onclick=()=>{ctnListo=null;const n=delDia().filter(r=>r.dock_ok&&r.resettable&&!r.ctn).length;$('ctn-sub').textContent=`${num(n)} paquetes de Left on dock que todavía no están en un contenedor.`;$('ctn-info').textContent='';$('ctn-estado').textContent='';err('ctn-err','');show('ctn-prog',false);$('ctn-si').disabled=true;$('ctn-si').textContent='Meter';$('d-ctn').showModal();setTimeout(()=>$('ctn-num').focus(),50);};
+$('b-ctn').onclick=()=>{ctnListo=null;const n=delDia().filter(r=>r.dock_ok&&r.resettable&&!r.ctn).length;$('ctn-sub').textContent=`${num(n)} paquetes de Left on dock que todavía no están en un contenedor.`;$('ctn-info').textContent='';$('ctn-estado').textContent='';err('ctn-err','');show('ctn-prog',false);show('ctn-malos',false);show('ctn-otra',false);$('ctn-si').disabled=true;$('ctn-si').textContent='Meter';$('d-ctn').showModal();setTimeout(()=>$('ctn-num').focus(),50);};
 $('ctn-no').onclick=()=>$('d-ctn').close();
 $('ctn-num').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('ctn-revisar').click();}};
 $('ctn-revisar').onclick=async()=>{
@@ -1051,20 +1072,24 @@ $('ctn-revisar').onclick=async()=>{
  try{const d=await SX.contenedor(n)||{};ctnListo=n;$('ctn-info').textContent=`${d.containerNo||n} · ${d.status||''} ${d.destination?'· destino '+d.destination:''}`;const k=delDia().filter(r=>r.dock_ok&&r.resettable&&!r.ctn).length;$('ctn-si').disabled=!k;$('ctn-si').textContent=`Meter ${num(k)}`;}
  catch(e){ctnListo=null;$('ctn-si').disabled=true;err('ctn-err',e.message);}
 };
-$('ctn-si').onclick=async()=>{
- if(!ctnListo)return;const n=ctnListo,rows=delDia().filter(r=>r.dock_ok&&r.resettable&&!r.ctn);if(!rows.length)return;
- const b=$('ctn-si');b.disabled=true;show('ctn-prog',true);let ok=0,mal=0;const marcas=[];
+$('ctn-si').onclick=()=>meterTodos(delDia().filter(r=>r.dock_ok&&r.resettable&&!r.ctn),false);
+async function meterTodos(rows,confirmado){
+ if(!ctnListo||!rows.length)return;const n=ctnListo;
+ const b=$('ctn-si');b.disabled=true;$('ctn-otra').disabled=true;show('ctn-malos',false);show('ctn-otra',false);show('ctn-prog',true);let ok=0,mal=0;const marcas=[],malos=[],pidenDock=[];
  for(let i=0;i<rows.length;i++){
   const r=rows[i];$('ctn-estado').textContent=`${i+1} de ${rows.length} · ${r.tracking}`;
-  try{await conReintento(()=>SX.meter(n,r.tracking));ok++;marcas.push({id:r.id,ctn:n,ctn_ok:true,ctn_msg:''});}
-  catch(e){if(e.sesion||e.config){err('ctn-err',e.message);break;}mal++;marcas.push({id:r.id,ctn_msg:e.message});}
+  try{await meterCtn(n,r,confirmado);ok++;marcas.push({id:r.id,ctn:n,ctn_ok:true,ctn_msg:''});}
+  catch(e){if(e.sesion||e.config){err('ctn-err',e.message);break;}mal++;malos.push([r.tracking,e.message]);if(e.pideDock)pidenDock.push(r);marcas.push({id:r.id,ctn_msg:e.message});}
   $('ctn-barra').style.width=Math.round((i+1)/rows.length*100)+'%';
  }
  try{if(marcas.length)await rpc('return_pda_mark',{p_rows:marcas,p_reset:false});}catch(e){err('ctn-err',e.message);}
  if($('ctn-completar').checked&&ok){try{await SX.completar(n);}catch(e){err('ctn-err','Se metieron, pero no se pudo completar el contenedor: '+e.message);}}
  $('ctn-estado').innerHTML=`<span class="ok-txt">${num(ok)} metidos en ${esc(n)}</span>${mal?` · <b>${num(mal)} con error</b> (salen en el informe)`:''}`;
+ $('ctn-malos').innerHTML=malos.map(([t,m])=>`<div style="padding:6px 0;border-top:1px solid var(--linea,#ccc)"><b>${esc(t)}</b><br>${esc(m)}</div>`).join('');show('ctn-malos',malos.length>0);
+ const o=$('ctn-otra');show('ctn-otra',pidenDock.length>0);o.disabled=false;o.textContent=`Dar Left on dock y reintentar (${pidenDock.length})`;
+ o.onclick=()=>{if(confirm(`SpeedX todavía tiene ${pidenDock.length} paquete(s) como despachados con un driver. ¿Los tienes en la mano? Si alguno anda con un driver, se lo quitas de la ruta.`))meterTodos(pidenDock,true);};
  b.textContent='Listo';await cargarLecturas(dia);
-};
+}
 
 // ---------- POR RETORNAR
 $('b-recargar-p').onclick=()=>cargarPendientes();

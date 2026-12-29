@@ -68,7 +68,7 @@ $("scan").addEventListener("input", () => { clearTimeout(espera); if ($("scan").
 $("f-scan").onsubmit = (e) => { e.preventDefault(); recibir(); };
 document.addEventListener("click", (e) => { if (!e.target.closest("input,textarea,button,dialog,a,label")) enfocar(); });
 function mostrar(color, grande, trk, det, msg) {
-  const r = $("res"); r.className = "res " + color; void r.offsetWidth; r.classList.add("nuevo");
+  const r = $("res"); r.className = "res " + color + (grande.length > 60 ? " muy-largo" : grande.length > 26 ? " largo" : ""); void r.offsetWidth; r.classList.add("nuevo");
   r.replaceChildren(...[["grande", grande], ["trk", trk], ["det", det], ["msg", msg]].filter((x) => x[1]).map(([c, t]) => nodo("div", { class: c, text: t })));
 }
 function recibir() {
@@ -93,7 +93,7 @@ async function procesar() {
         avance++; cola.splice(cola.indexOf(x), 1);
         const e = Dock.estado(f.ok, f.detalle), d = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(x.h)), l = ls.get("dia_" + d, []);
         Dock.guardar(l, { t: x.t, h: x.h, por: sesion.nombre, ...e }); ls.set("dia_" + d, l); ls.set("cola", cola);
-        if (!x.lote) { mostrar(e.ok ? "verde" : "rojo", e.estado, x.t, e.ok ? (e.ruta ? "Ruta " + e.ruta : "Entró bien.") : e.hacer, [e.msg, "Respuesta en " + seg + " s"].filter(Boolean).join(" · ")); sonar(e.ok); }
+        if (!x.lote) { e.ok ? mostrar("verde", e.estado, x.t, e.ruta ? "Ruta " + e.ruta : "Entró bien.", "Respuesta en " + seg + " s") : mostrar("rojo", e.msg || e.estado, x.t, e.estado + ". " + e.hacer, "Error exacto de SpeedX POS · Respuesta en " + seg + " s"); sonar(e.ok); }
       }
       guardarCola(); pintar();
       if (!avance) { aviso = "SpeedX está ocupado, se reintenta solo"; pausa = 1000; break; }
@@ -101,7 +101,7 @@ async function procesar() {
     if (!cola.length && loteTotal) { const n = loteTotal; loteTotal = 0; mostrar("azul", n + " procesados", "", "Abajo está el estado de cada uno."); sonar(true); }
   } catch (x) {
     if (x.sesion) { sesion = null; ls.del("sesion"); pantalla(); $("login-err").textContent = "Tu sesión se cerró. Entra otra vez: los paquetes en espera siguen guardados."; show("login-err", true); }
-    else { aviso = x.message + (x.red ? " Se reintenta solo." : ""); mostrar("ambar", "En espera", cola[0]?.t, x.red ? "Todavía no entró. Se manda solo cuando vuelva la conexión." : x.message); sonar(false); }
+    else { aviso = x.message + (x.red ? " Se reintenta solo." : ""); mostrar("ambar", "En espera", cola[0]?.t, x.red ? "Todavía no entró. Se vuelve a mandar solo." : "No entró.", x.message); sonar(false); }
   } finally { trabajando = false; pintarCola(); if (cola.length && sesion) vuelta = setTimeout(procesar, pausa); }
 }
 window.addEventListener("online", procesar);
@@ -148,7 +148,7 @@ function pintar() {
   for (const b of $("cont").children) b.setAttribute("aria-pressed", String(b.dataset.f === filtro));
   const ver = l.filter((x) => filtro === "todos" || (filtro === "ok") === x.ok);
   $("filas").replaceChildren(...(ver.length ? ver.slice(0, 200).map((x) => nodo("div", { class: "fila" },
-    nodo("div", {}, nodo("b", { text: x.t }), nodo("br"), nodo("span", { class: "pill " + (x.ok ? "pv" : "pr"), text: x.estado + (x.ruta ? " · " + x.ruta : "") }), x.hacer ? nodo("small", { text: x.hacer }) : null, x.msg ? nodo("small", { text: x.msg }) : null, x.veces > 1 ? nodo("small", { text: "Escaneado " + x.veces + " veces" }) : null),
+    nodo("div", {}, nodo("b", { text: x.t }), nodo("br"), nodo("span", { class: "pill " + (x.ok ? "pv" : "pr"), text: x.estado + (x.ruta ? " · " + x.ruta : "") }), x.msg ? nodo("small", { class: x.ok ? "" : "sx", text: x.ok ? x.msg : "SpeedX: " + x.msg }) : null, x.hacer ? nodo("small", { text: x.hacer }) : null, x.veces > 1 ? nodo("small", { text: "Escaneado " + x.veces + " veces" }) : null),
     nodo("time", { text: hora(x.h) }))) : [nodo("p", { class: "vacio", text: l.length ? "Ninguno en este grupo." : "Todavía no hay paquetes este día." })]),
     ...(ver.length > 200 ? [nodo("p", { class: "vacio", text: "Y " + (ver.length - 200) + " más. Salen todos en el Excel." })] : []));
   pintarCola();
@@ -170,9 +170,9 @@ $("excel").onclick = async () => {
     if (!alDia) { if (!sesion) return; if (!confirm("No hay conexión con el portal. El Excel saldrá solo con lo que se ve en este aparato. ¿Descargarlo?")) return; }
     await excelJs(); const wb = new ExcelJS.Workbook();
     const cab = (ws, n) => { const r = ws.getRow(1); r.font = { bold: true, color: { argb: "FFFFFFFF" } }; for (let i = 1; i <= n; i++) r.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F3A8A" } }; ws.views = [{ state: "frozen", ySplit: 1 }]; };
-    const ws = wb.addWorksheet("Left on dock"), cols = [["Fecha", 12], ["Hora", 11], ["Tracking", 28], ["Left on dock", 13], ["Estado", 26], ["Qué hacer", 40], ["Ruta", 10], ["Respuesta de SpeedX", 60], ["Escaneado por", 22], ["Veces", 8]];
+    const ws = wb.addWorksheet("Left on dock"), cols = [["Fecha", 12], ["Hora", 11], ["Tracking", 28], ["Left on dock", 13], ["Respuesta exacta de SpeedX", 60], ["Estado", 26], ["Qué hacer", 40], ["Ruta", 10], ["Escaneado por", 22], ["Veces", 8]];
     ws.columns = cols.map(([header, width]) => ({ header, width })); cab(ws, cols.length);
-    for (const x of [...l].sort((p, q) => p.h - q.h)) { const r = ws.addRow([dia, hora(x.h), x.t, x.ok ? "Sí" : "No", x.estado, x.hacer, x.ruta, x.msg || x.codigo, x.por, x.veces]); r.getCell(5).fill = { type: "pattern", pattern: "solid", fgColor: { argb: x.ok ? "FFE3F1E9" : "FFFBE3E3" } }; r.alignment = { vertical: "top", wrapText: true }; }
+    for (const x of [...l].sort((p, q) => p.h - q.h)) { const r = ws.addRow([dia, hora(x.h), x.t, x.ok ? "Sí" : "No", x.msg || x.codigo, x.estado, x.hacer, x.ruta, x.por, x.veces]); r.getCell(6).fill = { type: "pattern", pattern: "solid", fgColor: { argb: x.ok ? "FFE3F1E9" : "FFFBE3E3" } }; r.alignment = { vertical: "top", wrapText: true }; }
     ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
     const rs = wb.addWorksheet("Resumen"), n = {}; for (const x of l) n[x.estado] = (n[x.estado] || 0) + 1;
     rs.columns = [{ header: "Estado", width: 30 }, { header: "Paquetes", width: 12 }]; cab(rs, 2);
