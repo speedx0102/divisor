@@ -6,6 +6,7 @@ const Dock = (() => {
     ["Etiqueta anulada", "Apártalo y revísalo en SpeedX.", /void/i],
     ["Más de 3 intentos", "Apártalo: regresa a Atlanta (RTS).", /(failed|more than|over|exceed\w*)\s*(3|three)\s*times|exceed\w*.*attempt|attempt\w*\s*(limit|exceed)|unintended return/i],
     ["Rechazado por el cliente", "Apártalo: no vuelve a salir.", /reject|refus|declin/i],
+    ["No existe en SpeedX", "Revisa que el código esté bien leído.", /label not ex|not exist/i],
     ["Dañado", "Apártalo.", /damag/i],
     ["Dirección cambiada", "Imprime la etiqueta nueva.", /address updated|new address label/i],
     ["Falta el apartamento", "Apártalo para corregir la dirección.", /missing\s*(apartment|apt|suite|unit)/i],
@@ -22,7 +23,7 @@ const Dock = (() => {
     return { ok: false, estado: r ? r[0] : "SpeedX no lo aceptó", hacer: r ? r[1] : "Apártalo y revísalo en SpeedX.", ruta: "", codigo: "", msg: d };
   }
   // Fallas que no son del paquete: se vuelve a intentar
-  const reintentar = (m) => /constraintviolation|could not execute statement|_idx\]|duplicate entry|deadlock|lock wait|http\s*5\d\d|timeout|tiempo de espera|sin conexi|network/i.test(String(m || ""));
+  const reintentar = (m) => /scans at the same time|constraintviolation|could not execute statement|_idx\]|duplicate entry|deadlock|lock wait|http\s*5\d\d|timeout|tiempo de espera|sin conexi|network/i.test(String(m || ""));
   function limpiar(t) {
     let s = String(t || "").toUpperCase().trim();
     const m = s.match(/SPX[A-Z]{3}\d{6,}/) || s.match(/[A-Z]{2,6}\d{8,}/);
@@ -38,6 +39,15 @@ const Dock = (() => {
     const queda = v.ok && !nueva.ok ? { ...v, msg: "Al escanearlo otra vez: " + nueva.msg, h: nueva.h, veces: v.veces + 1 } : { ...nueva, veces: v.veces + 1 };
     lista.splice(lista.indexOf(v), 1); lista.unshift(queda); return queda;
   }
-  return { estado, reintentar, limpiar, valido, deLista, guardar };
+  // Arma la lista del día con lo que registró el portal: [id, tracking, ok, mensaje, hora, quién], en orden
+  function delPortal(filas) {
+    const l = [];
+    for (const [, t, ok, m, h, por] of filas) {
+      const v = l.find((x) => x.t === t); if (v && !v.ok && reintentar(v.msg)) l.splice(l.indexOf(v), 1); // era un choque: vale el siguiente
+      guardar(l, { t, h, por, ...estado(!!ok, m) });
+    }
+    return l;
+  }
+  return { delPortal, estado, reintentar, limpiar, valido, deLista, guardar };
 })();
 if (typeof module !== "undefined") module.exports = Dock;

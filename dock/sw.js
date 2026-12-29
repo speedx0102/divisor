@@ -1,5 +1,5 @@
 // Abre aunque la señal esté mala. Siempre busca primero la versión nueva.
-const CACHE = "aflex-dock-v1", BASE = ["./", "./index.html", "./logica.js", "./app.js", "./manifest.webmanifest", "./iconos/icon-192.png", "../pda/vendor/exceljs.min.js"];
+const CACHE = "aflex-dock-v2", BASE = ["./", "./index.html", "./logica.js", "./app.js", "./manifest.webmanifest", "./iconos/icon-192.png", "../pda/vendor/exceljs.min.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("aflex-dock-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

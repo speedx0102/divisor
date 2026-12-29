@@ -31,7 +31,7 @@ async function api(ruta, cuerpo) {
 function pantalla() {
   const dentro = !!sesion; show("v-login", !dentro); show("v-app", dentro); show("salir", dentro);
   $("quien").textContent = "Left on dock · Huntsville" + (dentro ? " · " + sesion.nombre : "");
-  if (dentro) { pintar(); enfocar(); procesar(); calentar(); }
+  if (dentro) { pintar(); enfocar(); procesar(); enVivo(true); }
 }
 $("f-login").onsubmit = async (e) => {
   e.preventDefault(); show("login-err", false); const b = e.submitter || $("f-login").querySelector("button"); b.disabled = true;
@@ -81,7 +81,7 @@ function guardarCola() { ls.set("cola", cola); pintarCola(); }
 function pintarCola() { $("cola").textContent = memoriaLlena ? "La memoria del aparato está llena: exporta el Excel y borra datos." : cola.length ? cola.length + (cola.length === 1 ? " paquete en espera" : " paquetes en espera") + (aviso ? " · " + aviso : "") : ""; }
 let vuelta;
 async function procesar() {
-  if (trabajando || !sesion || !cola.length) return; trabajando = true; clearTimeout(vuelta); aviso = "";
+  if (trabajando || !sesion || !cola.length) return; trabajando = true; clearTimeout(vuelta); aviso = ""; let pausa = 15000;
   try {
     while (cola.length && sesion) {
       // Lo escaneado va primero y de a uno, para que el estado salga enseguida; las listas pegadas van de a 10
@@ -96,13 +96,13 @@ async function procesar() {
         if (!x.lote) { mostrar(e.ok ? "verde" : "rojo", e.estado, x.t, e.ok ? (e.ruta ? "Ruta " + e.ruta : "Entró bien.") : e.hacer, [e.msg, "Respuesta en " + seg + " s"].filter(Boolean).join(" · ")); sonar(e.ok); }
       }
       guardarCola(); pintar();
-      if (!avance) { aviso = "SpeedX no responde, se reintenta solo"; break; }
+      if (!avance) { aviso = "SpeedX está ocupado, se reintenta solo"; pausa = 1000; break; }
     }
     if (!cola.length && loteTotal) { const n = loteTotal; loteTotal = 0; mostrar("azul", n + " procesados", "", "Abajo está el estado de cada uno."); sonar(true); }
   } catch (x) {
     if (x.sesion) { sesion = null; ls.del("sesion"); pantalla(); $("login-err").textContent = "Tu sesión se cerró. Entra otra vez: los paquetes en espera siguen guardados."; show("login-err", true); }
     else { aviso = x.message + (x.red ? " Se reintenta solo." : ""); mostrar("ambar", "En espera", cola[0]?.t, x.red ? "Todavía no entró. Se manda solo cuando vuelva la conexión." : x.message); sonar(false); }
-  } finally { trabajando = false; pintarCola(); if (cola.length && sesion) vuelta = setTimeout(procesar, 15000); }
+  } finally { trabajando = false; pintarCola(); if (cola.length && sesion) vuelta = setTimeout(procesar, pausa); }
 }
 window.addEventListener("online", procesar);
 
@@ -122,7 +122,26 @@ $("lista-si").onclick = () => {
 };
 
 // ---------- el día ----------
-const delDia = () => ls.get("dia_" + dia, []);
+// Lo que registró el portal desde todos los aparatos + lo de este aparato que todavía no llegó allá
+const portal = new Map(); // día -> { id, h, filas, lista }
+function delDia() {
+  const mio = ls.get("dia_" + dia, []), p = portal.get(dia); if (!p) return mio;
+  const ya = new Set(p.lista.map((x) => x.t)); return [...mio.filter((x) => !ya.has(x.t)), ...p.lista];
+}
+let leyendo = false;
+async function enVivo(obligar) {
+  if (!sesion || leyendo || (!obligar && (document.hidden || (dia !== hoy() && portal.has(dia))))) return; leyendo = true; const d = dia;
+  try {
+    let p = portal.get(d) || { id: 0, h: 0, filas: [], lista: [] }, nuevos = 0, j;
+    do { j = await api("/ciudad/" + CIUDAD + "/left-on-dock/dia?fecha=" + d + "&desde=" + p.h + "&id=" + p.id); if (j.filas.length) { nuevos += j.filas.length; p.filas.push(...j.filas); const u = j.filas.at(-1); p.id = u[0]; p.h = u[4]; } } while (j.mas);
+    const primera = !portal.has(d); if (nuevos) p.lista = Dock.delPortal(p.filas); portal.set(d, p); ultimaRed = Date.now();
+    $("vivo").textContent = "En vivo · " + new Date().toLocaleTimeString("es-US", { timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit" });
+    if ((nuevos || primera) && d === dia) pintar();
+    return true;
+  } catch (x) { $("vivo").textContent = "Sin conexión: puede faltar lo más nuevo"; if (x.sesion && sesion) { sesion = null; ls.del("sesion"); pantalla(); } return false; }
+  finally { leyendo = false; }
+}
+setInterval(enVivo, 5000); document.addEventListener("visibilitychange", () => enVivo());
 function pintar() {
   const l = delDia(), ok = l.filter((x) => x.ok).length; $("n-todos").textContent = l.length; $("n-ok").textContent = ok; $("n-mal").textContent = l.length - ok;
   $("titulo").textContent = dia === hoy() ? "Hoy" : larga(dia); $("fecha").value = dia; $("fecha").max = hoy(); $("excel").disabled = !l.length;
@@ -135,7 +154,7 @@ function pintar() {
   pintarCola();
 }
 $("cont").onclick = (e) => { const b = e.target.closest("button"); if (b) { filtro = b.dataset.f; pintar(); enfocar(); } };
-$("fecha").onchange = () => { dia = $("fecha").value || hoy(); pintar(); };
+$("fecha").onchange = () => { dia = $("fecha").value || hoy(); pintar(); enVivo(true); };
 // Pasó la medianoche con la app abierta
 setInterval(() => { const h = hoy(); if (pintar.ayer && pintar.ayer !== h && dia === pintar.ayer) { dia = h; if (sesion) pintar(); } pintar.ayer = h; }, 30000);
 // Borrar los días viejos de este aparato
@@ -145,8 +164,10 @@ try { const lim = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new 
 let lib;
 const excelJs = () => window.ExcelJS ? Promise.resolve() : (lib ||= new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "../pda/vendor/exceljs.min.js"; s.onload = ok; s.onerror = () => { lib = null; mal(new Error("No se pudo preparar el Excel. Revisa la conexión.")); }; document.head.append(s); }));
 $("excel").onclick = async () => {
-  const b = $("excel"), l = delDia(); b.disabled = true; b.textContent = "Preparando…";
+  const b = $("excel"); b.disabled = true; b.textContent = "Preparando…";
   try {
+    while (leyendo) await new Promise((ok) => setTimeout(ok, 50)); const alDia = await enVivo(true), l = delDia();
+    if (!alDia) { if (!sesion) return; if (!confirm("No hay conexión con el portal. El Excel saldrá solo con lo que se ve en este aparato. ¿Descargarlo?")) return; }
     await excelJs(); const wb = new ExcelJS.Workbook();
     const cab = (ws, n) => { const r = ws.getRow(1); r.font = { bold: true, color: { argb: "FFFFFFFF" } }; for (let i = 1; i <= n; i++) r.getCell(i).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F3A8A" } }; ws.views = [{ state: "frozen", ySplit: 1 }]; };
     const ws = wb.addWorksheet("Left on dock"), cols = [["Fecha", 12], ["Hora", 11], ["Tracking", 28], ["Left on dock", 13], ["Estado", 26], ["Qué hacer", 40], ["Ruta", 10], ["Respuesta de SpeedX", 60], ["Escaneado por", 22], ["Veces", 8]];
