@@ -2058,7 +2058,45 @@ function inicio(){
  mostrarApp();cargar(true);
 }
 
-async function leerEstado(c){const j=await fn({accion:'estado_leer',ciudad:c});estado=j.datos||{guardadas:[],dias:{}};estadoCiudad=c;}
+// La función de Supabase no guarda más de 200,000 letras por ciudad. El historial y las notas de «Unir días» van comprimidos en «pz».
+const TOPE=180000;
+const juntarT=l=>{let a='';return [...new Set(l.map(String))].sort().map(t=>{let k=0;while(k<a.length&&k<t.length&&k<35&&a[k]===t[k])k++;a=t;return k.toString(36)+t.slice(k);}).join(' ');};
+const abrirT=x=>{if(Array.isArray(x))return x;let a='';return x?x.split(' ').map(p=>a=a.slice(0,parseInt(p[0],36))+p.slice(1)):[];};
+async function comprimir(o){
+ const t=JSON.stringify(o);if(typeof CompressionStream==='undefined')return 't'+t;
+ const b=new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+ let r='';for(let k=0;k<b.length;k+=8192)r+=String.fromCharCode(...b.subarray(k,k+8192));return 'g'+btoa(r);
+}
+async function descomprimir(z){
+ if(z[0]==='t')return JSON.parse(z.slice(1));
+ if(typeof DecompressionStream==='undefined')throw new Err('Este teléfono es muy viejo para leer el historial. Actualízalo o usa otro.');
+ const b=Uint8Array.from(atob(z.slice(1)),c=>c.charCodeAt(0));
+ return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+}
+async function empacar(e){
+ const {ops,pz,...d}=e,tr={};d.dias={};
+ for(const [f,v] of Object.entries(e.dias||{})){const {traidos,...r}=v;d.dias[f]=r;if((traidos||[]).length)tr[f]=traidos.map(x=>({...x,t:juntarT(x.t||[])}));}
+ if((ops||[]).length||Object.keys(tr).length)d.pz=await comprimir({ops:(ops||[]).map(o=>({...o,rutas:o.rutas.map(r=>({...r,t:juntarT(r.t)}))})),tr});
+ return d;
+}
+async function leerDatos(c){
+ const d=(await fn({accion:'estado_leer',ciudad:c})).datos;if(!d)return {guardadas:[],dias:{}};
+ if(d.pz){
+  const z=await descomprimir(d.pz);d.dias=d.dias||{};
+  d.ops=juntarOps((z.ops||[]).map(o=>({...o,rutas:o.rutas.map(r=>({...r,t:abrirT(r.t)}))})),d.ops);
+  for(const [f,l] of Object.entries(z.tr||{})){const v=d.dias[f]=d.dias[f]||{manuales:[],quitadas:[]};v.traidos=l.map(x=>({...x,t:abrirT(x.t)})).concat(v.traidos||[]);}
+  delete d.pz;
+ }
+ return d;
+}
+/** Quita lo más viejo que se pueda quitar: primero cambios terminados del historial (nunca el último), después notas de días pasados. */
+function soltarViejo(e){
+ const o=(e.ops||[]).slice(1).reverse().find(x=>x.estado!=='deshaciendo'&&x.estado!=='haciendo');if(o){e.ops=e.ops.filter(x=>x!==o);return true;}
+ const f=Object.keys(e.dias||{}).filter(k=>(e.dias[k].traidos||[]).length).sort()[0];if(f){delete e.dias[f].traidos;return true;}
+ if((e.ops||[]).length>1){e.ops=e.ops.slice(0,-1);return true;}   // último recurso: uno que quedó a medias
+ return false;
+}
+async function leerEstado(c){estado=await leerDatos(c);estadoCiudad=c;}
 // El historial se une con el que guardó otro teléfono: gana la versión más nueva de cada cambio
 function juntarOps(a,b){
  const m=new Map();for(const o of [...(a||[]),...(b||[])]){const v=m.get(o.id);if(!v||(o.rev||0)>=(v.rev||0))m.set(o.id,o);}
@@ -2066,9 +2104,15 @@ function juntarOps(a,b){
 }
 async function guardarEstado(){
  const c=estadoCiudad,e=estado;
- if((e.ops||[]).length){let j=null;try{j=await fn({accion:'estado_leer',ciudad:c});}catch(x){if(x.config||x.sesion)throw x;}
-  if(j)e.ops=juntarOps((j.datos||{}).ops,e.ops);}
- await fn({accion:'estado_guardar',ciudad:c,datos:e});}
+ e.ops=juntarOps((await leerDatos(c)).ops,e.ops);   // si no se puede leer, no se guarda: así no se borra lo de otro teléfono
+ let tope=TOPE;
+ for(;;){
+  const d=await empacar(e);
+  if(JSON.stringify(d).length>tope&&soltarViejo(e))continue;
+  try{await fn({accion:'estado_guardar',ciudad:c,datos:d});return;}
+  catch(x){if(!/demasiado grande/i.test(x.message)||tope<20000)throw x;tope=Math.floor(Math.min(tope,JSON.stringify(d).length)*.8);if(!soltarViejo(e))throw x;}
+ }
+}
 
 let leidoEn=0;
 async function cargar(recargar){
@@ -2273,7 +2317,7 @@ $('conf-si').onclick=async()=>{
  }catch(x){error=x.message;log('ERROR: '+error);}
  finally{trabajando=false;window.removeEventListener('beforeunload',salir);try{lock&&lock.release();}catch(e){}}
  $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
- if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=error+' Lo que ya se hizo quedó hecho. Vuelve a pulsar «'+MODOS[modo][0]+'» y solo hará lo que falta.';}
+ if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=!op?error:error+' Lo que ya se hizo quedó hecho. Vuelve a pulsar «'+MODOS[modo][0]+'» y solo hará lo que falta.';}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=modo==='juntar'?'Cada área elegida quedó en una sola ruta en SpeedX.':'Las rutas ya están divididas y con nombre en SpeedX.';}
  await cerrarOp(op,error,op?op.rutas.flatMap(o=>o.t):[]);
 };
@@ -2390,7 +2434,7 @@ async function hacerTraer(){
  try{await guardarEstado();}catch(e){}
  finally{trabajando=false;window.removeEventListener('beforeunload',salir);try{lock&&lock.release();}catch(e){}}
  $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
- if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=`${error} Se pasaron ${hechos} de ${n}. Lo que ya se movió quedó movido.`;}
+ if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=hechos?`${error} Se pasaron ${hechos} de ${n}. Lo que ya se movió quedó movido.`:error;}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=`Se pasaron ${hechos} paquetes.`;}
  traer=null;await cerrarOp(op,error,error?[]:movs.flatMap(m=>m.trackings));
 }
@@ -2440,7 +2484,7 @@ async function cerrarOp(op,error,debenEstar){
 }
 async function abrirHistorial(){
  $('h-lista').innerHTML='<p class="sub">Leyendo el historial…</p>';
- try{if(estadoCiudad!==ciudad)await leerEstado(ciudad);else{const j=await fn({accion:'estado_leer',ciudad});estado.ops=juntarOps((j.datos||{}).ops,estado.ops);}}catch(x){if(x.config||x.sesion)return;}
+ try{if(estadoCiudad!==ciudad)await leerEstado(ciudad);else estado.ops=juntarOps((await leerDatos(ciudad)).ops,estado.ops);}catch(x){if(x.config||x.sesion)return;}
  pintarHistorial();
 }
 $('h-letras').onclick=()=>{ir('letras');};
@@ -2651,7 +2695,7 @@ async function hacerDev(){
  finally{trabajando=false;window.removeEventListener('beforeunload',salir);try{lock&&lock.release();}catch(e){}}
  try{await guardarEstado();}catch(e){}
  $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
- if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=`${error} Se devolvieron ${hechos} de ${n}. Lo que ya se movió quedó movido.`;}
+ if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=hechos?`${error} Se devolvieron ${hechos} de ${n}. Lo que ya se movió quedó movido.`:error;}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=`Se devolvieron ${hechos} paquetes a su día.`;}
  dev=null;$('dev-res').innerHTML='';await cerrarOp(op,error,[]);
 }
