@@ -24,14 +24,31 @@ const Logica = (() => {
   }
   // Fallas que no son del paquete: se vuelve a intentar
   const reintentar = (m) => /scans at the same time|constraintviolation|could not execute statement|_idx\]|duplicate entry|deadlock|lock wait|http\s*5\d\d|timeout|tiempo de espera|sin conexi|network/i.test(String(m || ""));
+  // Formatos reales de SpeedX (revisados en 207,803 paquetes): SPXHSV + 12 o 18 números, YWE + 14, GRO + 8, y unos pocos que terminan en letra
+  const FORMATO = "SPX[A-Z]{3}(?:\\d{18}|\\d{12}[A-Z]?)|YWE\\d{14}|GRO\\d{8}|[A-Z]{7}\\d{10}[A-Z]";
+  const EXACTO = new RegExp("^(?:" + FORMATO + ")$"), DENTRO = new RegExp("(?:^|[^A-Z0-9])(" + FORMATO + ")(?![A-Z0-9])");
   function limpiar(t) {
-    let s = String(t || "").toUpperCase().trim();
-    const m = s.match(/SPX[A-Z]{3}\d{6,}/) || s.match(/[A-Z]{2,6}\d{8,}/);
-    if (m) s = m[0];
-    return s.replace(/[^A-Z0-9_-]/g, "");
+    const s = String(t || "").toUpperCase().trim(), m = s.match(DENTRO);
+    return m ? m[1] : s.replace(/[^A-Z0-9_-]/g, "");
   }
-  const valido = (t) => t.length >= 8 && /\d{6}/.test(t);
-  const deLista = (txt) => [...new Set(String(txt || "").split(/[\s,;|]+/).map(limpiar).filter(valido))];
+  const completo = (t) => EXACTO.test(t);
+  const valido = (t) => t.length >= 8 && /\d{6}/.test(t); // para lo que se escribe a mano
+  // Por qué no se acepta una lectura
+  const problema = (t) => /^(SPX|SX|PX|YWE|WE\d|GRO)/.test(t) || (/^[A-Z]{0,6}\d+$/.test(t) && /(HSV|TCL|BHM|MEM|BNA)\d/.test(t))
+    ? ["No se leyó completo", "Al código le faltan o le sobran números. Escanéalo otra vez."]
+    : ["No es un código de SpeedX", "Escanea el código de barras del tracking, el que empieza con SPX, YWE o GRO."];
+  // ¿Hay un código de barras en la imagen, aunque no se pueda leer? Las barras cambian mucho en una dirección y casi nada en la otra.
+  function hayBarras(d, w, h) {
+    const C = 16, F = 8, cw = Math.floor(w / C), ch = Math.floor(h / F); let hor = 0, ver = 0;
+    for (let f = 0; f < F; f++) for (let c = 0; c < C; c++) {
+      let dx = 0, dy = 0, n = 0;
+      for (let y = f * ch; y < (f + 1) * ch - 6; y += 6) for (let x = c * cw; x < (c + 1) * cw - 6; x += 3) {
+        const p = (y * w + x) * 4 + 1; dx += Math.abs(d[p] - d[p + 16]); dy += Math.abs(d[p] - d[p + w * 16]); n++;
+      }
+      if (dx / n > 9 && dx > 2 * dy) hor++; else if (dy / n > 9 && dy > 2 * dx) ver++;
+    }
+    return Math.max(hor, ver) >= 8;
+  }
   // Un paquete por día: si se escanea otra vez se cuenta, y un "Left on dock" que ya entró no se pierde por un error posterior
   function guardar(lista, nueva) {
     const v = lista.find((x) => x.t === nueva.t);
@@ -43,6 +60,6 @@ const Logica = (() => {
   const zipDe = (d) => { const m = String(d || "").match(/\b\d{5}(?=(?:-\d{4})?\b)/g); return m ? m[m.length - 1] : ""; };
   // Dirección con solo la calle («12345 Main St») no tiene código postal: el número va al principio
   const zipSeguro = (d) => { const t = String(d || "").trim(), z = zipDe(t); return z && !(t.startsWith(z) && t.lastIndexOf(z) === 0) ? z : ""; };
-  return { zip: zipSeguro, estado, reintentar, limpiar, valido, deLista, guardar };
+  return { zip: zipSeguro, estado, reintentar, limpiar, completo, valido, problema, hayBarras, guardar };
 })();
 if (typeof module !== "undefined") module.exports = Logica;

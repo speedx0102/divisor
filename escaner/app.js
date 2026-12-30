@@ -13,7 +13,7 @@ let token = ls.get('token', ''), usuario = ls.get('usuario', ''), cola = ls.get(
 // ---------- SpeedX ----------
 class Falla extends Error { constructor(m, x) { super(m); Object.assign(this, x || {}); } }
 async function sx(ruta, params, cuerpo) {
-  const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 45000); let r, j = null;
+  const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 20000); let r, j = null;
   try {
     r = await fetch(CONEXION + ruta + (params ? '?' + new URLSearchParams(params) : ''), { method: 'POST', signal: corte.signal, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: token } : {}) }, body: JSON.stringify(cuerpo) });
     j = await r.json().catch(() => null);
@@ -40,7 +40,10 @@ async function buscarZip(t) {
 
 // ---------- Entrar ----------
 function pedirEntrada(msg) { token = ''; ls.del('token'); cerrarCamara(); $('app').hidden = $('salir').hidden = true; $('login').hidden = false; $('cuenta').textContent = ''; $('usuario').value = usuario; $('login-mal').textContent = msg || ''; }
-function abrirApp() { $('login').hidden = true; $('app').hidden = $('salir').hidden = false; $('cuenta').textContent = 'Left on dock · ' + usuario; pintar(); enfocar(); procesar(); }
+// Mantiene abierta la conexión para que el primer paquete no espere (no toca ningún paquete: la conexión lo rechaza sin llegar a SpeedX)
+const calentar = () => { if (token && !document.hidden && navigator.onLine) fetch(CONEXION + '/pos-exchange-api/web/return/parcel/new/scan', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'x' }, body: '{}' }).catch(() => {}); };
+setInterval(calentar, 45000);
+function abrirApp() { calentar(); setTimeout(caliente, 300); $('login').hidden = true; $('app').hidden = $('salir').hidden = false; $('cuenta').textContent = 'Left on dock · ' + usuario; pintar(); enfocar(); procesar(); }
 $('login').onsubmit = async (e) => {
   e.preventDefault(); const b = $('login').querySelector('button'); b.disabled = true; b.textContent = 'Entrando...'; $('login-mal').textContent = '';
   try {
@@ -64,34 +67,42 @@ function mostrar(color, zip, est, det, trk) {
   const r = $('res'); r.className = color; r.replaceChildren(el('span', 'zip' + (/^\d{5}$/.test(zip) ? '' : ' txt'), zip), el('span', 'est', est));
   if (det) r.append(el('span', 'det', det)); if (trk) r.append(el('span', 'trk', trk));
 }
-const mostrarFila = (x, antes) => mostrar(x.ok ? 'verde' : 'rojo', x.zip || 'Sin código postal', (antes ? 'Ya lo escaneaste: ' : '') + x.estado, [x.ruta, x.ok ? '' : x.hacer, x.msg && !x.ok ? 'SpeedX: ' + x.msg : ''].filter(Boolean).join(' · '), x.t);
+const mostrarFila = (x, antes) => mostrar(x.ok ? 'verde' : 'rojo', x.zip || 'Sin código postal', (antes ? 'Ya lo escaneaste: ' : '') + x.estado, [x.ruta, x.ok && x.seg ? x.seg + ' s' : '', x.ok ? '' : x.hacer, x.msg && !x.ok ? 'SpeedX: ' + x.msg : ''].filter(Boolean).join(' · '), x.t);
 
 // ---------- Recibir y mandar ----------
-function recibir(crudo) {
+function malLeido(titulo, que, t) { actual = ''; mostrar('rojo', titulo, 'NO entró a Left on dock', que, t); sonar(false); }
+function recibir(crudo, aMano) {
   const t = Logica.limpiar(crudo); if (!t) return;
-  if (!Logica.valido(t)) { mostrar('rojo', 'No se leyó bien', 'Vuelve a escanearlo', '', t); return sonar(false); }
+  if (!Logica.completo(t) && !(aMano && Logica.valido(t))) { const [a, b] = Logica.problema(t); return malLeido(a, b + (aMano ? '' : ' Si está bien, escríbelo con el botón del teclado.'), t); }
   actual = t;
   const ya = ls.get('dia_' + hoy(), []).find((x) => x.t === t);
   if (ya && ya.ok && ya.cta === usuario) { if (ya.zip) { mostrarFila(ya, true); return sonar(true); } }
   if (!cola.some((x) => x.t === t)) { cola.push({ t, h: Date.now(), ...(ya && ya.ok && ya.cta === usuario ? { r: { ok: true, estado: ya.estado, hacer: '', ruta: ya.ruta, codigo: ya.codigo, msg: '', zip: '' } } : {}) }); ls.set('cola', cola); } // si ya entró, solo falta su código postal
-  mostrar('', 'Enviando...', 'Metiendo a Left on dock', '', t); pintarCola(); procesar();
+  mostrar('', 'Leído', 'Metiendo a Left on dock...', '', t); try { navigator.vibrate && navigator.vibrate(25); } catch (e) { /* sin vibración */ }
+  setTimeout(() => { if (actual === t && $('res').className === '' && cola.some((x) => x.t === t)) mostrar('ambar', 'Espera', 'SpeedX está tardando', 'Todavía no confirma que entró.', t); }, 5000);
+  pintarCola(); procesar();
 }
 function pintarCola(txt) { $('cola').textContent = llena ? 'La memoria del celular está llena: baja el Excel y borra datos del navegador.' : cola.length > 1 || txt ? `${cola.length} ${cola.length === 1 ? 'paquete' : 'paquetes'} en espera${txt ? '. ' + txt : ''}` : ''; }
+async function ponerZip(t, clave, r) {
+  let z = ''; try { z = await buscarZip(t); } catch (e) { /* sale como «Sin código postal» */ }
+  const l = ls.get(clave, []), f = l.find((x) => x.t === t); if (f && z) { f.zip = z; ls.set(clave, l); }
+  if (actual === t && $('res').className !== '') mostrarFila({ ...(f || { t }), ...r, zip: z }); pintar();
+}
 async function procesar() {
   if (trabajando || !token || !cola.length) return; trabajando = true; clearTimeout(vuelta); let otra = 0;
   try {
     while (cola.length && token) {
-      const x = cola[0]; let r;
-      if (!x.r) { // primero el Left on dock; su respuesta se guarda por si se corta al buscar el código postal
+      const x = cola[0], ini = performance.now();
+      if (!x.r) {
         try { const d = await leftOnDock(x.t); x.r = { ...Logica.estado(true, d.sortCode || ''), zip: zipDe(d) }; }
         catch (e) { if (e.red || e.sesion || Logica.reintentar(e.message)) throw e; x.r = { ...Logica.estado(false, e.message), zip: '' }; }
-        ls.set('cola', cola);
+        x.r.seg = Math.round((performance.now() - ini) / 100) / 10;
       }
-      r = x.r;
-      if (!r.zip) try { r.zip = await buscarZip(x.t); } catch (e) { if (e.sesion) throw e; }
-      const l = ls.get('dia_' + diaDe(x.h), []), f = Logica.guardar(l, { t: x.t, h: x.h, cta: usuario, ...r }); if (!f.zip) f.zip = r.zip;
-      ls.set('dia_' + diaDe(x.h), l); cola.shift(); ls.set('cola', cola);
-      if (actual === x.t) mostrarFila({ ...f, ok: r.ok, estado: r.estado, msg: r.msg, hacer: r.hacer });
+      const r = x.r, clave = 'dia_' + diaDe(x.h), l = ls.get(clave, []), f = Logica.guardar(l, { t: x.t, h: x.h, cta: usuario, ...r }); if (!f.zip) f.zip = r.zip;
+      ls.set(clave, l); cola.shift(); ls.set('cola', cola);
+      // La respuesta sale de una vez; si falta el código postal llega un momento después, sin frenar al siguiente paquete
+      if (actual === x.t || !r.ok) { actual = x.t; mostrarFila({ ...f, ...r, zip: f.zip || (f.sinZip ? '' : 'Buscando...') }); }
+      if (!f.zip) ponerZip(x.t, clave, r);
       sonar(r.ok); pintarCola(); pintar();
     }
   } catch (e) {
@@ -105,12 +116,12 @@ window.addEventListener('online', procesar);
 // ---------- Lector o teclado ----------
 const enfocar = () => { if (!$('app').hidden && $('camara').hidden) $('leer').focus({ preventScroll: true }); };
 let espera;
-$('leer').oninput = () => { clearTimeout(espera); if ($('leer').getAttribute('inputmode') !== 'none') return; const v = $('leer').value; if (Logica.limpiar(v).length >= 12) espera = setTimeout(() => { if ($('leer').value === v) $('f-leer').requestSubmit(); }, 120); };
-$('f-leer').onsubmit = (e) => { e.preventDefault(); clearTimeout(espera); const v = $('leer').value; $('leer').value = ''; recibir(v); enfocar(); };
+$('leer').oninput = () => { clearTimeout(espera); if ($('leer').getAttribute('inputmode') !== 'none') return; const v = $('leer').value; if (v.trim().length >= 6) espera = setTimeout(() => { if ($('leer').value === v) $('f-leer').requestSubmit(); }, 120); };
+$('f-leer').onsubmit = (e) => { e.preventDefault(); clearTimeout(espera); const v = $('leer').value; $('leer').value = ''; recibir(v, $('leer').getAttribute('inputmode') !== 'none'); enfocar(); };
 $('teclado').onclick = () => { const on = $('leer').getAttribute('inputmode') === 'none'; $('leer').setAttribute('inputmode', on ? 'text' : 'none'); $('teclado').setAttribute('aria-pressed', String(on)); $('leer').blur(); $('leer').focus(); };
 
 // ---------- Cámara ----------
-let flujo = null, previo = '', ultimo = { t: '', h: 0 }, despierta = null;
+let flujo = null, ultimo = { t: '', h: 0 }, despierta = null, vuelo = null;
 const lienzo = document.createElement('canvas'), ctx = lienzo.getContext('2d', { willReadFrequently: true });
 ZXingWASM.prepareZXingModule({ overrides: { locateFile: (f, p) => f.endsWith('.wasm') ? 'vendor/' + f : p + f } });
 async function abrirCamara() {
@@ -129,30 +140,52 @@ async function abrirCamara() {
   }
   $('abrir').disabled = false;
 }
-function cerrarCamara() { if (flujo) flujo.getTracks().forEach((p) => p.stop()); flujo = null; $('video').srcObject = null; $('camara').hidden = true; $('abrir').hidden = false; if (despierta) despierta.release().catch(() => {}); despierta = null; }
+function cerrarCamara() { $('pista').textContent = ''; if (flujo) flujo.getTracks().forEach((p) => p.stop()); flujo = null; $('video').srcObject = null; $('camara').hidden = true; $('abrir').hidden = false; if (despierta) despierta.release().catch(() => {}); despierta = null; }
+const lector = (img, o) => ZXingWASM.readBarcodes(img, o);
+const RAPIDO = { formats: ['Code128'], tryHarder: false, tryRotate: false, tryInvert: false, tryDownscale: false, maxNumberOfSymbols: 3 };
+const COMPLETO = { formats: ['Code128', 'QRCode', 'DataMatrix'], tryHarder: true, maxNumberOfSymbols: 4 };
+const GIROS = [0, 14, -14, 0, 28, -28];
+// Calienta el lector para que la primera lectura no espere
+const caliente = () => { vuelo ||= lector(new ImageData(64, 64), COMPLETO).catch(() => { vuelo = null; }); return vuelo; };
 async function mirar(mio) {
-  const v = $('video');
+  const v = $('video'); let vuelta = 0, desde = 0, raro = { t: '', h: 0 }, avisado = true, vacio = 0;
+  const pista = (x) => { if ($('pista').textContent !== x) $('pista').textContent = x; };
   while (flujo === mio) {
-    const ini = performance.now();
     if (v.videoWidth && !document.hidden) {
       // Solo se lee lo que está dentro del marco blanco (el video se recorta para llenar la pantalla)
       const c = $('camara').getBoundingClientRect(), m = $('marco').getBoundingClientRect(), esc = Math.max(c.width / v.videoWidth, c.height / v.videoHeight);
       const x0 = (v.videoWidth - c.width / esc) / 2 + (m.left - c.left) / esc, y0 = (v.videoHeight - c.height / esc) / 2 + (m.top - c.top) / esc, w = m.width / esc, h = m.height / esc, k = Math.min(1, 1280 / w);
-      lienzo.width = Math.round(w * k); lienzo.height = Math.round(h * k); ctx.drawImage(v, x0, y0, w, h, 0, 0, lienzo.width, lienzo.height);
-      let leidos = [];
-      try { leidos = await ZXingWASM.readBarcodes(ctx.getImageData(0, 0, lienzo.width, lienzo.height), { formats: ['Code128', 'Code39', 'QRCode', 'DataMatrix'], tryHarder: true, maxNumberOfSymbols: 4 }); }
-      catch (e) { if (flujo === mio) { cerrarCamara(); mostrar('rojo', 'No abrió el lector', 'Revisa el internet y vuelve a tocar el botón.'); } return; }
+      const W = Math.round(w * k), H = Math.round(h * k); lienzo.width = W; lienzo.height = H;
+      const foto = (g) => { ctx.setTransform(1, 0, 0, 1, 0, 0); if (g) { ctx.translate(W / 2, H / 2); ctx.rotate(g * Math.PI / 180); ctx.translate(-W / 2, -H / 2); } ctx.drawImage(v, x0, y0, w, h, 0, 0, W, H); return ctx.getImageData(0, 0, W, H); };
+      let leidos = [], img;
+      try {
+        img = foto(0); leidos = await lector(img, RAPIDO);
+        if (!leidos.length) { const g = GIROS[vuelta++ % GIROS.length]; leidos = await lector(g ? foto(g) : img, COMPLETO); }
+      } catch (e) { if (flujo === mio) { cerrarCamara(); mostrar('rojo', 'No abrió el lector', 'Revisa el internet y vuelve a tocar el botón.'); } return; }
       if (flujo !== mio) return;
-      const ts = [...new Set(leidos.filter((b) => b.isValid).map((b) => Logica.limpiar(b.text)).filter((t) => /^(SPX[A-Z]{3}\d{6,}|[A-Z]{2,6}\d{8,})$/.test(t)))];
-      if (ts.length > 1) { previo = ''; if (actual !== 'varios') { actual = 'varios'; mostrar('ambar', 'Hay dos etiquetas', 'Acerca la cámara a una sola'); } }
+      const ahora = Date.now(), textos = [...new Set(leidos.filter((b) => b.isValid).map((b) => Logica.limpiar(b.text)))], ts = textos.filter(Logica.completo);
+      if (ts.length > 1) { pista('Hay dos etiquetas: deja solo una en el marco'); desde = 0; }
       else if (ts.length) {
-        const t = ts[0], ahora = Date.now();
-        if (t === ultimo.t && ahora - ultimo.h < 4000) ultimo.h = ahora;          // sigue delante de la cámara: no se repite
-        else if (t === previo) { ultimo = { t, h: ahora }; previo = ''; $('marco').classList.add('leido'); setTimeout(() => $('marco').classList.remove('leido'), 500); recibir(t); }
-        else previo = t;                                                            // se confirma con una segunda lectura igual
+        const t = ts[0]; pista(''); desde = 0; raro.t = ''; avisado = true; vacio = 0;
+        if (t === ultimo.t && ahora - ultimo.h < 3000) ultimo.h = ahora;   // sigue delante de la cámara: no se repite
+        else { ultimo = { t, h: ahora }; $('marco').classList.add('leido'); setTimeout(() => $('marco').classList.remove('leido'), 400); recibir(t); }
+      } else {
+        const barras = textos.length > 0 || Logica.hayBarras(img.data, W, H);
+        if (!barras) { vacio ||= ahora; desde = 0; raro.t = ''; if (ahora - vacio > 400) { avisado = false; pista(''); } }
+        else {
+          vacio = 0; desde ||= ahora; if (ahora - ultimo.h > 4000) avisado = false;
+          if (!avisado && ahora - desde > 700) pista('Acércate, enfoca y endereza el código');
+          if (textos.length) raro = raro.t === textos[0] ? raro : { t: textos[0], h: ahora };
+          if (!avisado && ahora - desde > 1800) {
+            avisado = true; $('marco').classList.add('fallo'); setTimeout(() => $('marco').classList.remove('fallo'), 700);
+            if (raro.t && ahora - raro.h > 500) { const [a, b] = Logica.problema(raro.t); malLeido(a, b, raro.t); }
+            else malLeido('No se leyó bien', 'El código está borroso, tapado, roto, de lado o muy lejos. Acércate, límpialo o prende la luz.', '');
+            desde = 0;
+          }
+        }
       }
     }
-    await pausa(Math.max(30, 110 - (performance.now() - ini)));
+    await pausa(15);
   }
 }
 $('abrir').onclick = abrirCamara; $('cerrar').onclick = () => { cerrarCamara(); };

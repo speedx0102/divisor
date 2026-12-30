@@ -1,5 +1,5 @@
 // Abre aunque la señal esté mala. Siempre busca primero la versión nueva.
-const CACHE = "aflex-escaner-v1", BASE = ["./", "./index.html", "./estilo.css?v=1", "./logica.js?v=1", "./app.js?v=1", "./vendor/zxing.js?v=1", "./vendor/zxing_reader.wasm", "./manifest.webmanifest", "./iconos/icon-192.png"];
+const CACHE = "aflex-escaner-v2", BASE = ["./", "./index.html", "./estilo.css?v=2", "./logica.js?v=2", "./app.js?v=2", "./vendor/zxing.js?v=2", "./vendor/zxing_reader.wasm", "./manifest.webmanifest", "./iconos/icon-192.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("aflex-escaner-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
