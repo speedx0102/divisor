@@ -1,4 +1,4 @@
-const CONEXION = 'https://aflex-escaner.aflex124578.workers.dev', TZ = 'America/Chicago', DIAS = 30;
+const CONEXION = 'https://aflex-escaner.aflex124578.workers.dev', TZ = 'America/Chicago', DIAS = 2; // en el celular solo hoy y los 2 días anteriores; la lista del equipo guarda 60
 const $ = (id) => document.getElementById(id);
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x !== undefined) n.textContent = x; return n; };
 let llena = false;
@@ -9,7 +9,14 @@ const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 // Clave propia: no se mezcla con la cuenta que esté abierta en el Divisor o en Cajas
 const memoria = new Map(); // día -> lista, para no releerla en cada escaneo
-const delDia = (d) => { if (!memoria.has(d)) memoria.set(d, ls.get('dia_' + d, [])); return memoria.get(d); };
+// Los que entraron bien se guardan resumidos, para que quepan miles en la memoria del celular
+const encoger = (x) => x.ok && !x.msg ? [x.t, x.h, x.zip || '', x.codigo || '', x.por || '', x.cta || '', x.veces || 1].join('|') : x;
+const estirar = (x) => { if (typeof x !== 'string') return x; const [t, h, zip, codigo, por, cta, veces] = x.split('|'); return { ...Logica.estado(true, codigo), t, h: +h, zip, por, cta, veces: +veces }; };
+const delDia = (d) => { if (!memoria.has(d)) memoria.set(d, ls.get('dia_' + d, []).map(estirar)); return memoria.get(d); };
+const sucios = new Set(); let relojG = 0;
+function guardarYa() { clearTimeout(relojG); relojG = 0; for (const d of sucios) ls.set('dia_' + d, delDia(d).map(encoger)); sucios.clear(); }
+function guardarDia(d) { sucios.add(d); relojG ||= setTimeout(guardarYa, 1500); }
+window.addEventListener('pagehide', guardarYa); document.addEventListener('visibilitychange', () => { if (document.hidden) guardarYa(); });
 let token = ls.get('token', ''), usuario = ls.get('usuario', ''), nombre = ls.get('nombre', ''), deEquipo = false, equipo = null, cola = ls.get('cola', []).map(({ t, h, r, por }) => ({ t, h, por, ...(r ? { r } : {}) })), dia = hoy(), filtro = '', actual = '';
 
 // ---------- SpeedX ----------
@@ -82,6 +89,7 @@ function recibir(crudo, aMano) {
   if (ya && ya.ok && ya.cta === usuario) { if (ya.zip) { mostrarFila(ya, true); return sonar(true); } }
   if (!cola.some((x) => x.t === t)) { cola.push({ t, h: Date.now(), por: nombre, ...(ya && ya.ok && ya.cta === usuario ? { r: { ok: true, estado: ya.estado, hacer: '', ruta: ya.ruta, codigo: ya.codigo, msg: '', zip: '' } } : {}) }); ls.set('cola', cola); } // si ya entró, solo falta su código postal
   mostrar('', 'Leído', 'Metiendo a Left on dock...', '', t); try { navigator.vibrate && navigator.vibrate(25); } catch (e) { /* sin vibración */ }
+  if (deEquipo && !ls.get('vista', '')) { deEquipo = false; pintarPronto(); } // quien escanea ve lo suyo, salvo que haya elegido Equipo
   setTimeout(() => adelantarZip(t), 900);
   setTimeout(() => { if (actual === t && $('res').className === '' && !$('res').dataset.zip && cola.some((x) => x.t === t)) mostrar('ambar', 'Espera', 'SpeedX está tardando', 'Todavía no confirma que entró.', t); }, 5000);
   pintarCola(); procesar();
@@ -95,13 +103,13 @@ async function adelantarZip(t) {
 }
 async function ponerZip(t, d, r) {
   let z = ''; try { z = await buscarZip(t); } catch (e) { /* sale como «Sin código postal» */ }
-  const f = delDia(d).find((x) => x.t === t); if (f && z) { f.zip = z; ls.set('dia_' + d, delDia(d)); }
+  const f = delDia(d).find((x) => x.t === t); if (f && z) { f.zip = z; guardarDia(d); }
   if (actual === t && $('res').className !== '') mostrarFila({ ...(f || { t }), ...r, zip: z }); if (z) alertaZip(t, z); pintarPronto();
 }
 // Error de un paquete que ya no es el último: se avisa aparte, para no tapar el código postal del que tiene en la mano
 function alertar(x) {
   const a = el('div', 'alerta'), d = el('div'), b = el('button', 'mini', 'Ya lo aparté'); a.dataset.t = x.t;
-  d.append(el('b', '', `Aparta ${x.t}`), el('span', '', `${x.estado}. ${x.hacer || ''}`), el('span', 'z', x.zip || '')); b.onclick = () => a.remove(); a.append(d, b);
+  d.append(el('b', '', `Aparta ${x.t}`), el('span', '', `${x.estado}. ${x.hacer || ''}`), el('span', 'z', x.zip || '')); b.onclick = () => a.remove(); a.append(d, b); while ($('alertas').childElementCount >= 30) $('alertas').lastElementChild.remove();
   document.querySelectorAll('.alerta').forEach((n) => { if (n.dataset.t === x.t) n.remove(); }); $('alertas').prepend(a);
 }
 function alertaZip(t, z) { document.querySelectorAll('.alerta').forEach((n) => { if (n.dataset.t === t) n.querySelector('.z').textContent = z; }); }
@@ -128,7 +136,7 @@ async function uno(x) {
     }
     red = 0; if (avisadoRed) { avisadoRed = false; }
     const d = diaDe(x.h), l = delDia(d), f = Logica.guardar(l, { t: x.t, h: x.h, cta: usuario, por: x.por || nombre, ...r }); if (!f.zip) f.zip = r.zip;
-    ls.set('dia_' + d, l); const k = cola.indexOf(x); if (k >= 0) cola.splice(k, 1); ls.set('cola', cola);
+    guardarDia(d); const k = cola.indexOf(x); if (k >= 0) cola.splice(k, 1); ls.set('cola', cola);
     if (actual === x.t) mostrarFila({ ...f, ...r, zip: f.zip || 'Buscando...' }); else if (!r.ok) alertar({ ...f, ...r, zip: f.zip });
     if (!f.zip) ponerZip(x.t, d, r);
     sonar(r.ok); pintarPronto();
@@ -241,7 +249,7 @@ async function pedirEquipo(p) {
 const elegir = (v) => { deEquipo = v; ls.set('vista', v ? 'equipo' : 'yo'); pintar(); if (v) verEquipo(); };
 $('b-yo').onclick = () => elegir(false); $('b-equipo').onclick = () => elegir(true);
 // En vivo: cada 3 segundos si se está viendo el día de hoy
-setInterval(() => { if (deEquipo && token && !document.hidden && dia === hoy()) verEquipo(); }, 3000);
+setInterval(() => { if (deEquipo && token && !document.hidden && dia === hoy() && Date.now() - (equipo && equipo.h || 0) > (equipo && equipo.personas.reduce((t, x) => t + x.ok, 0) > 5000 ? 9000 : 2500)) verEquipo(); }, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && deEquipo && token) verEquipo(); });
 function pintarEquipo() {
   const e = equipo && equipo.dia === dia ? equipo : null, p = e ? e.personas : [], ok = p.reduce((t, x) => t + x.ok, 0), mal = p.reduce((t, x) => t + x.mal, 0);
@@ -262,7 +270,7 @@ function pintar() {
   $('zips').replaceChildren(...Object.entries(z).sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) => { const b = el('button'); b.append(el('b', '', k), ' · ' + n); b.setAttribute('aria-pressed', String(filtro === k)); b.onclick = () => { filtro = filtro === k ? '' : k; pintar(); }; return b; }));
   const ver = l.filter((x) => !filtro || (x.zip || 'Sin código') === filtro);
   $('filas').replaceChildren(...ver.slice(0, 150).map((x) => { const f = el('div', 'fila'), d = el('div'); d.append(el('b', '', x.t), el('small', x.ok ? '' : 'x', x.estado + (x.ruta ? ' · ' + x.ruta : ''))); if (x.msg) d.append(el('small', '', 'SpeedX: ' + x.msg)); f.append(el('span', 'z', x.zip || '—'), d, el('time', '', hora(x.h))); return f; }));
-  if (!l.length) $('filas').append(el('p', 'vacio', 'Todavía no hay paquetes este día.')); else if (ver.length > 150) $('filas').append(el('p', 'vacio', `Y ${ver.length - 150} más. Salen todos en el Excel.`));
+  if (!l.length) $('filas').append(el('p', 'vacio', dia === hoy() ? 'Todavía no hay paquetes este día.' : 'Este celular guarda 3 días. Para ver más atrás toca Equipo.')); else if (ver.length > 150) $('filas').append(el('p', 'vacio', `Y ${ver.length - 150} más. Salen todos en el Excel.`));
   pintarCola();
 }
 $('fecha').onchange = () => { dia = $('fecha').value || hoy(); filtro = ''; pintar(); if (deEquipo) verEquipo(); };
@@ -281,7 +289,7 @@ $('excel').onclick = async () => {
       const s = wb.addWorksheet(n, { views: [{ state: 'frozen', ySplit: 1 }] }); s.columns = cols.map(([header, width]) => ({ header, width })); s.addRows(filas);
       s.autoFilter = { from: { row: 1, column: 1 }, to: { row: filas.length + 1, column: cols.length } };
       if (total) s.addRow(cols.map((c, i) => i === 0 ? 'TOTAL' : total.includes(i) ? { formula: `SUM(${s.getColumn(i + 1).letter}2:${s.getColumn(i + 1).letter}${filas.length + 1})`, result: filas.reduce((t, f) => t + (f[i] || 0), 0) } : ''));
-      s.eachRow((r) => { r.font = { name: 'Arial', size: 11 }; r.alignment = { vertical: 'top', wrapText: true }; }); if (total) s.lastRow.font = { name: 'Arial', size: 11, bold: true };
+      const letra = { name: 'Arial', size: 11 }, lugar = { vertical: 'top', wrapText: true }; s.eachRow((r) => { r.font = letra; if (filas.length < 3000) r.alignment = lugar; }); if (total) s.lastRow.font = { name: 'Arial', size: 11, bold: true };
       s.getRow(1).eachCell((c) => { c.font = { name: 'Arial', bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A8A' } }; });
     };
     const P = new Map(); l.forEach((x) => { const k = x.por.toLowerCase(), p = P.get(k) || { n: x.por, ok: 0, mal: 0, a: x.h, b: x.h, z: {} }; x.ok ? p.ok++ : p.mal++; p.a = Math.min(p.a, x.h); p.b = Math.max(p.b, x.h); if (x.ok) p.z[x.zip || 'Sin código'] = (p.z[x.zip || 'Sin código'] || 0) + 1; P.set(k, p); });
