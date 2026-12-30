@@ -35,19 +35,22 @@ async function cargarRutas() {
   const mio = ++turno;
   dia0 = fecha; rutas = []; pintarRutas(); limpiar(); avance('Cargando las rutas de SpeedX...');
   try {
-    const r = await SX.rutas(ciudad, fecha, fecha);
+    const r = await SX.rutas(ciudad, fecha, otroDia(fecha, 1)); // también las de mañana: muchas se cargan hoy
     if (mio !== turno) return;
-    rutas = r.filter((f) => !f.sinFinalizar && f.fecha === fecha && f.asignados > 0)
-      .map((f) => ({ ...f, area: areaDe(f.ruta), quien: nombrePropio(f.conductor) || 'Sin conductor', marcada: false }))
-      .sort((a, b) => a.area.localeCompare(b.area) || !a.conductor - !b.conductor || a.quien.localeCompare(b.quien));
+    rutas = r.filter((f) => f.asignados > 0 || f.total > 0)
+      .map((f) => ({ ...f, area: areaDe(f.ruta), quien: nombrePropio(f.conductor) || (f.sinFinalizar ? 'Lote sin finalizar' : 'Sin conductor'), marcada: false }))
+      .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.area.localeCompare(b.area) || !a.conductor - !b.conductor || a.quien.localeCompare(b.quien));
     decir(rutas.length ? 'Marca las rutas que van a cargar y toca «Buscar cajas».' : 'No hay rutas para ese día.');
   } catch (e) { if (mio === turno) fallo(e); }
   if (mio === turno) { $('barra').hidden = true; pintarRutas(); }
 }
 function pintarRutas() {
   const cont = $('rutas'); cont.replaceChildren();
-  for (const area of [...new Set(rutas.map((r) => r.area))]) {
-    const l = rutas.filter((r) => r.area === area), cab = el('label', 'area'), todo = el('input'); todo.type = 'checkbox';
+  let puesto = '';
+  for (const grupoDia of [...new Set(rutas.map((r) => r.fecha + '|' + r.area))]) {
+    const [fecha, area] = grupoDia.split('|');
+    if (fecha !== puesto) { puesto = fecha; const n = rutas.filter((r) => r.fecha === fecha).length; cont.append(el('h2', 'dia-ruta', `Con fecha ${+fecha.slice(8)} ${MESES[fecha.slice(5, 7) - 1]} (${n} ${n === 1 ? 'ruta' : 'rutas'})`)); }
+    const l = rutas.filter((r) => r.fecha === fecha && r.area === area), cab = el('label', 'area'), todo = el('input'); todo.type = 'checkbox';
     const asignadas = l.filter((r) => r.conductor), grupo = asignadas.length ? asignadas : l;
     const revisar = () => { todo.checked = grupo.every((r) => r.marcada); todo.indeterminate = !todo.checked && l.some((r) => r.marcada); };
     cab.append(todo, el('span', '', area)); cont.append(cab);
@@ -192,4 +195,5 @@ $('login').onsubmit = async (e) => { e.preventDefault(); const b = $('login').qu
 $('salir').onclick = () => pedirEntrada();
 $('ciudad').onchange = () => { ciudad = $('ciudad').value; guardado.set('cajas_ciudad', ciudad); cargarRutas(); };
 $('volver').onclick = () => vistaDe('solo-rutas');
+window.addEventListener('storage', (e) => { if (e.key === 'token' && e.newValue && !$('login').hidden) abrir(); });
 guardado.get('token') ? abrir() : pedirEntrada();
