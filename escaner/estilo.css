@@ -30,3 +30,4 @@ button{border:1px solid transparent;border-radius:999px;min-height:50px;padding:
 #marco.fallo{border-color:#FF6B6B;box-shadow:0 0 0 999px #0006,inset 0 0 0 6px #FF6B6B}
 #pista{position:absolute;left:10px;right:10px;top:10px;margin:0;text-align:center;color:#fff;font-weight:700;text-shadow:0 1px 3px #000}
 #alertas:empty{display:none}#alertas{display:grid;gap:8px}.alerta{display:flex;gap:10px;align-items:center;background:#FBE3E3;border:2px solid var(--rojo);border-radius:18px;padding:12px 14px}.alerta div{flex:1;min-width:0;overflow-wrap:anywhere}.alerta b,.alerta span{display:block}.alerta b{color:var(--rojo)}.alerta .z{font-weight:800;font-size:22px}.alerta .z:empty{display:none}.alerta button{flex:none}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.fila .nom{font-size:18px}.fila .nom~small:not(.x){font-size:14px}

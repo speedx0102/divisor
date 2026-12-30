@@ -3,11 +3,12 @@
 <meta name="theme-color" content="#F7F5F0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Escáner"><meta name="robots" content="noindex"><meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="iconos/icon-192.png"><link rel="apple-touch-icon" href="iconos/icon-180.png">
 <link rel="preconnect" href="https://aflex-escaner.aflex124578.workers.dev" crossorigin><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="estilo.css?v=4"><title>AFLEX Escáner</title></head>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="estilo.css?v=5"><title>AFLEX Escáner</title></head>
 <body>
 <header><h1>AFLEX Escáner<small id="cuenta"></small></h1><button id="salir" class="mini" hidden>Salir</button></header>
 <form id="login" class="hoja" hidden><h2>Entra con SpeedX POS</h2><p>Usa la cuenta de la ciudad donde estás: los paquetes entran al Left on dock de esa cuenta. La contraseña no se guarda.</p>
-<label>Usuario<input id="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+<label>Tu nombre<input id="nombre" autocomplete="name" autocapitalize="words" maxlength="40" placeholder="Nombre y apellido" required></label>
+<label>Usuario de SpeedX<input id="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
 <label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label>
 <button>Entrar</button><p id="login-mal" class="mal" role="alert"></p></form>
 <main id="app" hidden>
@@ -18,5 +19,6 @@
 <div id="res" role="status" aria-live="assertive"><span class="zip">Listo</span><span class="est">Escanea un paquete</span></div>
 <div id="alertas" role="alert"></div>
 <section class="hoja"><div class="dia"><h2 id="titulo">Hoy</h2><input type="date" id="fecha" aria-label="Día"></div>
+<div class="seg"><button id="b-yo" class="mini">Lo mío</button><button id="b-equipo" class="mini">Equipo</button></div>
 <p id="cifras"></p><div id="zips"></div><button id="excel" class="mini">Excel del día</button><div id="filas"></div></section></main>
-<script src="vendor/zxing.js?v=4"></script><script src="logica.js?v=4"></script><script src="app.js?v=4"></script></body></html>
+<script src="vendor/zxing.js?v=5"></script><script src="logica.js?v=5"></script><script src="app.js?v=5"></script></body></html>

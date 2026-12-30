@@ -10,14 +10,14 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.se
 // Clave propia: no se mezcla con la cuenta que esté abierta en el Divisor o en Cajas
 const memoria = new Map(); // día -> lista, para no releerla en cada escaneo
 const delDia = (d) => { if (!memoria.has(d)) memoria.set(d, ls.get('dia_' + d, [])); return memoria.get(d); };
-let token = ls.get('token', ''), usuario = ls.get('usuario', ''), cola = ls.get('cola', []).map(({ t, h, r }) => ({ t, h, ...(r ? { r } : {}) })), dia = hoy(), filtro = '', actual = '';
+let token = ls.get('token', ''), usuario = ls.get('usuario', ''), nombre = ls.get('nombre', ''), deEquipo = false, equipo = null, cola = ls.get('cola', []).map(({ t, h, r, por }) => ({ t, h, por, ...(r ? { r } : {}) })), dia = hoy(), filtro = '', actual = '';
 
 // ---------- SpeedX ----------
 class Falla extends Error { constructor(m, x) { super(m); Object.assign(this, x || {}); } }
-async function sx(ruta, params, cuerpo) {
+async function sx(ruta, params, cuerpo, por) {
   const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), 20000); let r, j = null;
   try {
-    r = await fetch(CONEXION + ruta + (params ? '?' + new URLSearchParams(params) : ''), { method: 'POST', signal: corte.signal, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: token } : {}) }, body: JSON.stringify(cuerpo) });
+    r = await fetch(CONEXION + ruta + (params ? '?' + new URLSearchParams(params) : ''), { method: 'POST', signal: corte.signal, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: token } : {}), ...(por ? { 'x-nombre': encodeURIComponent(por) } : {}) }, body: JSON.stringify(cuerpo) });
     j = await r.json().catch(() => null);
   } catch (e) { throw new Falla('Sin conexión.', { red: true }); } finally { clearTimeout(reloj); }
   const c = String((j && j.code) ?? '');
@@ -27,7 +27,7 @@ async function sx(ruta, params, cuerpo) {
   return ('data' in j ? j.data : j.payload) || {};
 }
 // Igual que AFLEX PDA: Left on dock = devolución al centro de distribución
-const leftOnDock = (t) => sx('/pos-exchange-api/web/return/parcel/new/scan', null, { trackingNumber: t, type: 'RETURN_TO_DISTRIBUTION_CENTER' });
+const leftOnDock = (t, por) => sx('/pos-exchange-api/web/return/parcel/new/scan', null, { trackingNumber: t, type: 'RETURN_TO_DISTRIBUTION_CENTER' }, por);
 const zipDe = (d) => { const z = String(d.zipCode || d.zip || d.recipientZip5 || '').match(/^\d{5}/); return z ? z[0] : Logica.zip(d.address); };
 async function buscarZip(t) {
   const h = hoy(), d = await sx('/dms-api/parcels/search', { page: '1', size: '20' }, { trackingNos: [t], deliverDateStart: h, deliverDateEnd: h });
@@ -36,18 +36,19 @@ async function buscarZip(t) {
 }
 
 // ---------- Entrar ----------
-function pedirEntrada(msg) { token = ''; ls.del('token'); cerrarCamara(); $('app').hidden = $('salir').hidden = true; $('login').hidden = false; $('cuenta').textContent = ''; $('usuario').value = usuario; $('login-mal').textContent = msg || ''; }
+function pedirEntrada(msg) { token = ''; ls.del('token'); cerrarCamara(); $('app').hidden = $('salir').hidden = true; $('login').hidden = false; $('cuenta').textContent = ''; $('nombre').value = nombre; $('usuario').value = usuario; $('login-mal').textContent = msg || ''; }
 // Mantiene abierta la conexión para que el primer paquete no espere (no toca ningún paquete: la conexión lo rechaza sin llegar a SpeedX)
 const calentar = () => { if (token && !document.hidden && navigator.onLine) fetch(CONEXION + '/pos-exchange-api/web/return/parcel/new/scan', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'x' }, body: '{}' }).catch(() => {}); };
 setInterval(calentar, 45000);
-function abrirApp() { red = 0; calentar(); setTimeout(caliente, 300); $('login').hidden = true; $('app').hidden = $('salir').hidden = false; $('cuenta').textContent = 'Left on dock · ' + usuario; pintar(); enfocar(); procesar(); }
+function abrirApp() { red = 0; calentar(); setTimeout(caliente, 300); $('login').hidden = true; $('app').hidden = $('salir').hidden = false; $('cuenta').textContent = nombre + ' · ' + usuario; pintar(); enfocar(); procesar(); }
 $('login').onsubmit = async (e) => {
   e.preventDefault(); const b = $('login').querySelector('button'); b.disabled = true; b.textContent = 'Entrando...'; $('login-mal').textContent = '';
   try {
-    token = ''; const u = $('usuario').value.trim(), d = await sx('/pos-exchange-api/login/login', null, { loginName: u, passwd: $('clave').value, autoLogin: true, facilityCode: 'LAX', verifyCode: '8888' }).catch((x) => { throw x.sesion ? new Falla('SpeedX no aceptó el usuario o la contraseña.') : x; });
+    token = ''; const yo = $('nombre').value.replace(/\s+/g, ' ').trim(); if (yo.length < 2) throw new Falla('Escribe tu nombre.');
+    const u = $('usuario').value.trim(), d = await sx('/pos-exchange-api/login/login', null, { loginName: u, passwd: $('clave').value, autoLogin: true, facilityCode: 'LAX', verifyCode: '8888' }).catch((x) => { throw x.sesion ? new Falla('SpeedX no aceptó el usuario o la contraseña.') : x; });
     if (!d.authToken) throw new Falla('SpeedX no aceptó el usuario o la contraseña.');
     if (cola.length && usuario && u !== usuario) throw new Falla(`Hay ${cola.length} paquetes en espera de la cuenta ${usuario}. Entra primero con esa cuenta para que terminen.`);
-    token = d.authToken; usuario = u; ls.set('token', token); ls.set('usuario', usuario); $('clave').value = ''; abrirApp();
+    token = d.authToken; usuario = u; ls.set('token', token); ls.set('usuario', usuario); nombre = yo; ls.set('nombre', nombre); equipo = null; $('clave').value = ''; abrirApp();
   } catch (x) { token = ''; $('login-mal').textContent = x.message; }
   b.disabled = false; b.textContent = 'Entrar';
 };
@@ -76,7 +77,7 @@ function recibir(crudo, aMano) {
   actual = t;
   const ya = delDia(hoy()).find((x) => x.t === t);
   if (ya && ya.ok && ya.cta === usuario) { if (ya.zip) { mostrarFila(ya, true); return sonar(true); } }
-  if (!cola.some((x) => x.t === t)) { cola.push({ t, h: Date.now(), ...(ya && ya.ok && ya.cta === usuario ? { r: { ok: true, estado: ya.estado, hacer: '', ruta: ya.ruta, codigo: ya.codigo, msg: '', zip: '' } } : {}) }); ls.set('cola', cola); } // si ya entró, solo falta su código postal
+  if (!cola.some((x) => x.t === t)) { cola.push({ t, h: Date.now(), por: nombre, ...(ya && ya.ok && ya.cta === usuario ? { r: { ok: true, estado: ya.estado, hacer: '', ruta: ya.ruta, codigo: ya.codigo, msg: '', zip: '' } } : {}) }); ls.set('cola', cola); } // si ya entró, solo falta su código postal
   mostrar('', 'Leído', 'Metiendo a Left on dock...', '', t); try { navigator.vibrate && navigator.vibrate(25); } catch (e) { /* sin vibración */ }
   setTimeout(() => adelantarZip(t), 900);
   setTimeout(() => { if (actual === t && $('res').className === '' && !$('res').dataset.zip && cola.some((x) => x.t === t)) mostrar('ambar', 'Espera', 'SpeedX está tardando', 'Todavía no confirma que entró.', t); }, 5000);
@@ -118,12 +119,12 @@ async function uno(x) {
   try {
     let r = x.r;
     if (!r) {
-      try { const d = await leftOnDock(x.t); r = { ...Logica.estado(true, d.sortCode || ''), zip: zipDe(d) }; }
+      try { const d = await leftOnDock(x.t, x.por || nombre); r = { ...Logica.estado(true, d.sortCode || ''), zip: zipDe(d) }; }
       catch (e) { if (e.red || e.sesion || Logica.reintentar(e.message)) throw e; r = { ...Logica.estado(false, e.message), zip: '' }; }
       r.seg = Math.round((Date.now() - ini) / 100) / 10;
     }
     red = 0; if (avisadoRed) { avisadoRed = false; }
-    const d = diaDe(x.h), l = delDia(d), f = Logica.guardar(l, { t: x.t, h: x.h, cta: usuario, ...r }); if (!f.zip) f.zip = r.zip;
+    const d = diaDe(x.h), l = delDia(d), f = Logica.guardar(l, { t: x.t, h: x.h, cta: usuario, por: x.por || nombre, ...r }); if (!f.zip) f.zip = r.zip;
     ls.set('dia_' + d, l); const k = cola.indexOf(x); if (k >= 0) cola.splice(k, 1); ls.set('cola', cola);
     if (actual === x.t) mostrarFila({ ...f, ...r, zip: f.zip || 'Buscando...' }); else if (!r.ok) alertar({ ...f, ...r, zip: f.zip });
     if (!f.zip) ponerZip(x.t, d, r);
@@ -222,8 +223,29 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 // ---------- El día ----------
 let porPintar = 0;
 const pintarPronto = () => { porPintar ||= setTimeout(() => { porPintar = 0; pintar(); }, 250); };
+const horaCorta = (ms) => ms ? hora(ms) : '';
+async function verEquipo() {
+  const d = dia;
+  try { const j = await pedirEquipo({ dia: d }); if (d === dia) equipo = { ...j, h: Date.now() }; } catch (e) { if (d === dia) equipo = { ...(equipo && equipo.dia === d ? equipo : { dia: d, personas: [] }), mal: e.message }; }
+  if (deEquipo) pintar();
+}
+async function pedirEquipo(p) {
+  let r, j; try { r = await fetch(CONEXION + '/equipo', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: token }, body: JSON.stringify(p) }); j = await r.json(); } catch (e) { throw new Falla('Sin conexión.'); }
+  if (!r.ok || j.error) throw new Falla(j.error || 'No se pudo leer la lista del equipo.'); return j;
+}
+$('b-yo').onclick = () => { deEquipo = false; pintar(); }; $('b-equipo').onclick = () => { deEquipo = true; pintar(); verEquipo(); };
+setInterval(() => { if (deEquipo && token && !document.hidden) verEquipo(); }, 20000);
+function pintarEquipo() {
+  const e = equipo && equipo.dia === dia ? equipo : null, p = e ? e.personas : [], ok = p.reduce((t, x) => t + x.ok, 0), mal = p.reduce((t, x) => t + x.mal, 0);
+  $('cifras').replaceChildren(el('b', '', ok), ' en Left on dock, ', el('b', '', mal), ' con error'); $('zips').replaceChildren(); $('excel').disabled = !p.length;
+  $('filas').replaceChildren(...p.map((x) => { const f = el('div', 'fila'), d = el('div'); d.append(el('b', 'nom', x.nombre), el('small', '', `${horaCorta(x.desde)} a ${horaCorta(x.hasta)}`)); if (x.mal) d.append(el('small', 'x', `${x.mal} con error`)); f.append(d, el('span', 'z', String(x.ok))); return f; }));
+  $('filas').append(el('p', 'vacio', !e ? 'Cargando...' : e.mal ? e.mal + (p.length ? ' Esto es lo último que se leyó.' : '') : p.length ? 'Cada paquete cuenta una vez, para quien lo metió primero. Se actualiza solo.' : 'Todavía no hay paquetes este día.'));
+}
 function pintar() {
-  const l = delDia(dia), ok = l.filter((x) => x.ok).length, z = {}; l.forEach((x) => { const k = x.zip || 'Sin código'; z[k] = (z[k] || 0) + 1; });
+  $('b-yo').setAttribute('aria-pressed', String(!deEquipo)); $('b-equipo').setAttribute('aria-pressed', String(deEquipo));
+  $('excel').textContent = deEquipo ? 'Excel del equipo' : 'Mi Excel'; pintarCola();
+  if (deEquipo) { $('titulo').textContent = dia === hoy() ? 'Hoy' : 'Otro día'; $('fecha').value = dia; $('fecha').max = hoy(); return pintarEquipo(); }
+  const l = delDia(dia).filter((x) => !x.por || x.por === nombre), ok = l.filter((x) => x.ok).length, z = {}; l.forEach((x) => { const k = x.zip || 'Sin código'; z[k] = (z[k] || 0) + 1; });
   $('titulo').textContent = dia === hoy() ? 'Hoy' : 'Otro día'; $('fecha').value = dia; $('fecha').max = hoy(); $('excel').disabled = !l.length;
   $('cifras').replaceChildren(el('b', '', ok), ' en Left on dock, ', el('b', '', l.length - ok), ' con error');
   if (filtro && !z[filtro]) filtro = '';
@@ -233,22 +255,34 @@ function pintar() {
   if (!l.length) $('filas').append(el('p', 'vacio', 'Todavía no hay paquetes este día.')); else if (ver.length > 150) $('filas').append(el('p', 'vacio', `Y ${ver.length - 150} más. Salen todos en el Excel.`));
   pintarCola();
 }
-$('fecha').onchange = () => { dia = $('fecha').value || hoy(); filtro = ''; pintar(); };
+$('fecha').onchange = () => { dia = $('fecha').value || hoy(); filtro = ''; pintar(); if (deEquipo) verEquipo(); };
 let diaVisto = hoy(); setInterval(() => { const h = hoy(); if (h !== diaVisto) { if (dia === diaVisto) { dia = h; if (token) pintar(); } diaVisto = h; } }, 30000);
 try { const lim = diaDe(Date.now() - DIAS * 864e5); for (const k of Object.keys(localStorage)) { const m = k.match(/^esc_dia_(.+)$/); if (m && m[1] < lim) localStorage.removeItem(k); } } catch (e) { /* nada */ }
 let lib;
 const excelJs = () => window.ExcelJS ? Promise.resolve() : (lib ||= new Promise((ok, mal) => { const g = document.createElement('script'); g.src = '../pda/vendor/exceljs.min.js'; g.onload = ok; g.onerror = () => { lib = null; mal(new Error('No se pudo preparar el Excel. Revisa el internet.')); }; document.head.append(g); }));
 $('excel').onclick = async () => {
-  const b = $('excel'); b.disabled = true; b.textContent = 'Preparando...';
+  const b = $('excel'), todos = deEquipo, d0 = dia; b.disabled = true; b.textContent = 'Preparando...'; let malo = '';
   try {
-    await excelJs(); const l = [...delDia(dia)].sort((p, q) => p.h - q.h), wb = new ExcelJS.Workbook();
-    const hoja = (n, cols, filas) => { const s = wb.addWorksheet(n, { views: [{ state: 'frozen', ySplit: 1 }] }); s.columns = cols.map(([header, width]) => ({ header, width })); s.addRows(filas); s.eachRow((r) => { r.font = { name: 'Arial', size: 11 }; r.alignment = { vertical: 'top', wrapText: true }; }); s.getRow(1).eachCell((c) => { c.font = { name: 'Arial', bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A8A' } }; }); s.autoFilter = { from: { row: 1, column: 1 }, to: { row: filas.length + 1, column: cols.length } }; };
-    hoja('Paquetes', [['Hora', 11], ['Tracking', 28], ['Código postal', 14], ['Left on dock', 13], ['Estado', 26], ['Ruta', 10], ['Respuesta de SpeedX', 55], ['Cuenta', 18]], l.map((x) => [hora(x.h), x.t, x.zip, x.ok ? 'Sí' : 'No', x.estado, x.ruta, x.msg || x.codigo, x.cta]));
-    const z = {}; l.forEach((x) => { const k = x.zip || 'Sin código'; z[k] ||= [0, 0]; z[k][x.ok ? 0 : 1]++; });
-    hoja('Por código postal', [['Código postal', 16], ['En Left on dock', 17], ['Con error', 12]], Object.entries(z).sort((a, c) => a[0].localeCompare(c[0])).map(([k, v]) => [k, ...v]));
-    const nombre = `escaner_${dia}.xlsx`, datos = new File([await wb.xlsx.writeBuffer()], nombre, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(datos); a.download = nombre; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
-  } catch (e) { $('cola').textContent = e.message; }
-  b.disabled = false; b.textContent = 'Excel del día';
+    const l = todos ? (await pedirEquipo({ dia: d0, filas: true })).filas.map((x) => { const e = Logica.estado(!!x.ok, x.ok ? x.ruta : x.msg); return { ...e, h: x.hora, t: x.tracking, zip: x.zip, por: x.nombre, veces: x.veces, cta: x.cuenta }; })
+      : delDia(d0).filter((x) => !x.por || x.por === nombre).map((x) => ({ ...x, por: x.por || nombre })).sort((p, q) => p.h - q.h);
+    if (!l.length) throw new Error('No hay paquetes ese día.');
+    await excelJs(); const wb = new ExcelJS.Workbook();
+    const hoja = (n, cols, filas, total) => {
+      const s = wb.addWorksheet(n, { views: [{ state: 'frozen', ySplit: 1 }] }); s.columns = cols.map(([header, width]) => ({ header, width })); s.addRows(filas);
+      s.autoFilter = { from: { row: 1, column: 1 }, to: { row: filas.length + 1, column: cols.length } };
+      if (total) s.addRow(cols.map((c, i) => i === 0 ? 'TOTAL' : total.includes(i) ? { formula: `SUM(${s.getColumn(i + 1).letter}2:${s.getColumn(i + 1).letter}${filas.length + 1})`, result: filas.reduce((t, f) => t + (f[i] || 0), 0) } : ''));
+      s.eachRow((r) => { r.font = { name: 'Arial', size: 11 }; r.alignment = { vertical: 'top', wrapText: true }; }); if (total) s.lastRow.font = { name: 'Arial', size: 11, bold: true };
+      s.getRow(1).eachCell((c) => { c.font = { name: 'Arial', bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A8A' } }; });
+    };
+    const P = new Map(); l.forEach((x) => { const k = x.por.toLowerCase(), p = P.get(k) || { n: x.por, ok: 0, mal: 0, a: x.h, b: x.h, z: {} }; x.ok ? p.ok++ : p.mal++; p.a = Math.min(p.a, x.h); p.b = Math.max(p.b, x.h); if (x.ok) p.z[x.zip || 'Sin código'] = (p.z[x.zip || 'Sin código'] || 0) + 1; P.set(k, p); });
+    const gente = [...P.values()].sort((p, q) => q.ok - p.ok), zips = [...new Set(l.filter((x) => x.ok).map((x) => x.zip || 'Sin código'))].sort();
+    hoja('Por persona', [['Persona', 28], ['En Left on dock', 17], ['Con error', 12], ['Escaneados', 13], ['Primero', 12], ['Último', 12]], gente.map((p) => [p.n, p.ok, p.mal, p.ok + p.mal, hora(p.a), hora(p.b)]), [1, 2, 3]);
+    if (zips.length) hoja('Por código postal', [['Código postal', 16], ...gente.map((p) => [p.n, 16]), ['Total', 11]], zips.map((z) => [z, ...gente.map((p) => p.z[z] || 0), gente.reduce((t, p) => t + (p.z[z] || 0), 0)]), gente.map((p, i) => i + 1).concat(gente.length + 1));
+    hoja('Paquetes', [['Hora', 11], ['Persona', 24], ['Tracking', 28], ['Código postal', 14], ['Left on dock', 13], ['Estado', 26], ['Ruta', 10], ['Respuesta de SpeedX', 55], ['Veces', 8], ['Cuenta', 18]], l.map((x) => [hora(x.h), x.por, x.t, x.zip, x.ok ? 'Sí' : 'No', x.estado, x.ruta, x.msg || x.codigo, x.veces || 1, x.cta]));
+    const archivo = `escaner_${todos ? 'equipo' : nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_')}_${d0}.xlsx`, datos = new File([await wb.xlsx.writeBuffer()], archivo, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(datos); a.download = archivo; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+  } catch (e) { malo = e.message; }
+  pintar(); if (malo) $('cola').textContent = malo;
 };
-token ? abrirApp() : pedirEntrada();
+// Quien ya estaba adentro sin nombre tiene que ponerlo una vez
+token && nombre ? abrirApp() : pedirEntrada();
