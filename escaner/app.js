@@ -40,7 +40,10 @@ function pedirEntrada(msg) { token = ''; ls.del('token'); cerrarCamara(); $('app
 // Mantiene abierta la conexión para que el primer paquete no espere (no toca ningún paquete: la conexión lo rechaza sin llegar a SpeedX)
 const calentar = () => { if (token && !document.hidden && navigator.onLine) fetch(CONEXION + '/pos-exchange-api/web/return/parcel/new/scan', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'x' }, body: '{}' }).catch(() => {}); };
 setInterval(calentar, 45000);
-function abrirApp() { red = 0; calentar(); setTimeout(caliente, 300); $('login').hidden = true; $('app').hidden = $('salir').hidden = false; $('cuenta').textContent = nombre + ' · ' + usuario; pintar(); enfocar(); procesar(); }
+function abrirApp() {
+  // Quien no ha escaneado nada hoy (el que supervisa) entra viendo al equipo
+  const v = ls.get('vista', ''); deEquipo = v ? v === 'equipo' : !delDia(hoy()).length; if (deEquipo) setTimeout(verEquipo, 0);
+  red = 0; calentar(); setTimeout(caliente, 300); $('login').hidden = true; $('app').hidden = $('salir').hidden = false; $('cuenta').textContent = nombre + ' · ' + usuario; pintar(); enfocar(); procesar(); }
 $('login').onsubmit = async (e) => {
   e.preventDefault(); const b = $('login').querySelector('button'); b.disabled = true; b.textContent = 'Entrando...'; $('login-mal').textContent = '';
   try {
@@ -224,27 +227,34 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 let porPintar = 0;
 const pintarPronto = () => { porPintar ||= setTimeout(() => { porPintar = 0; pintar(); }, 250); };
 const horaCorta = (ms) => ms ? hora(ms) : '';
+let leyendo = 0;
 async function verEquipo() {
-  const d = dia;
+  const d = dia; if (leyendo > Date.now()) return; leyendo = Date.now() + 10000;
   try { const j = await pedirEquipo({ dia: d }); if (d === dia) equipo = { ...j, h: Date.now() }; } catch (e) { if (d === dia) equipo = { ...(equipo && equipo.dia === d ? equipo : { dia: d, personas: [] }), mal: e.message }; }
+  leyendo = 0; if (d !== dia) return verEquipo();
   if (deEquipo) pintar();
 }
 async function pedirEquipo(p) {
   let r, j; try { r = await fetch(CONEXION + '/equipo', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: token }, body: JSON.stringify(p) }); j = await r.json(); } catch (e) { throw new Falla('Sin conexión.'); }
   if (!r.ok || j.error) throw new Falla(j.error || 'No se pudo leer la lista del equipo.'); return j;
 }
-$('b-yo').onclick = () => { deEquipo = false; pintar(); }; $('b-equipo').onclick = () => { deEquipo = true; pintar(); verEquipo(); };
-setInterval(() => { if (deEquipo && token && !document.hidden) verEquipo(); }, 20000);
+const elegir = (v) => { deEquipo = v; ls.set('vista', v ? 'equipo' : 'yo'); pintar(); if (v) verEquipo(); };
+$('b-yo').onclick = () => elegir(false); $('b-equipo').onclick = () => elegir(true);
+// En vivo: cada 3 segundos si se está viendo el día de hoy
+setInterval(() => { if (deEquipo && token && !document.hidden && dia === hoy()) verEquipo(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && deEquipo && token) verEquipo(); });
 function pintarEquipo() {
   const e = equipo && equipo.dia === dia ? equipo : null, p = e ? e.personas : [], ok = p.reduce((t, x) => t + x.ok, 0), mal = p.reduce((t, x) => t + x.mal, 0);
   $('cifras').replaceChildren(el('b', '', ok), ' en Left on dock, ', el('b', '', mal), ' con error'); $('zips').replaceChildren(); $('excel').disabled = !p.length;
+  $('vivo').textContent = !e ? '' : e.mal ? 'Sin conexión con la lista' : dia === hoy() ? 'En vivo · ' + new Date(e.h).toLocaleTimeString('es-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '';
   $('filas').replaceChildren(...p.map((x) => { const f = el('div', 'fila'), d = el('div'); d.append(el('b', 'nom', x.nombre), el('small', '', `${horaCorta(x.desde)} a ${horaCorta(x.hasta)}`)); if (x.mal) d.append(el('small', 'x', `${x.mal} con error`)); f.append(d, el('span', 'z', String(x.ok))); return f; }));
-  $('filas').append(el('p', 'vacio', !e ? 'Cargando...' : e.mal ? e.mal + (p.length ? ' Esto es lo último que se leyó.' : '') : p.length ? 'Cada paquete cuenta una vez, para quien lo metió primero. Se actualiza solo.' : 'Todavía no hay paquetes este día.'));
+  $('filas').append(el('p', 'vacio', !e ? 'Cargando...' : e.mal ? e.mal + (p.length ? ' Esto es lo último que se leyó.' : '') : p.length ? 'Cada paquete cuenta una vez, para quien lo metió primero.' : 'Todavía no hay paquetes este día.'));
 }
 function pintar() {
   $('b-yo').setAttribute('aria-pressed', String(!deEquipo)); $('b-equipo').setAttribute('aria-pressed', String(deEquipo));
   $('excel').textContent = deEquipo ? 'Excel del equipo' : 'Mi Excel'; pintarCola();
   if (deEquipo) { $('titulo').textContent = dia === hoy() ? 'Hoy' : 'Otro día'; $('fecha').value = dia; $('fecha').max = hoy(); return pintarEquipo(); }
+  $('vivo').textContent = '';
   const l = delDia(dia).filter((x) => !x.por || x.por === nombre), ok = l.filter((x) => x.ok).length, z = {}; l.forEach((x) => { const k = x.zip || 'Sin código'; z[k] = (z[k] || 0) + 1; });
   $('titulo').textContent = dia === hoy() ? 'Hoy' : 'Otro día'; $('fecha').value = dia; $('fecha').max = hoy(); $('excel').disabled = !l.length;
   $('cifras').replaceChildren(el('b', '', ok), ' en Left on dock, ', el('b', '', l.length - ok), ' con error');
