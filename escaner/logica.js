@@ -13,7 +13,7 @@ const Logica = (() => {
     ["Dirección inválida", "Apártalo para corregir la dirección.", /invalid address|not a valid destination/i],
     ["Dirección sin ubicar", "Apártalo para corregir la dirección.", /geocode|nolocation|assignment_not_found/i],
     ["Ya entregado", "Apártalo: SpeedX lo tiene como entregado.", /(event:\s*|already\s+(been\s+)?|status\s+)delivered|\bsigned\b/i],
-    ["De otra ciudad", "Apártalo: no es de esta ciudad.", /(not|doesn'?t|does not)\s+belong|(wrong|different|other)\s+(station|facility|city|dsp|warehouse)/i],
+    ["De otra ciudad", "Apártalo: no es de esta ciudad.", /(not|doesn'?t|does not)\s+belong|wrong sc\b|(wrong|different|other)\s+(station|facility|city|dsp|warehouse)/i],
   ];
   const sinPrefijo = (m) => String(m || "").replace(/^speedx:\s*/i, "").trim();
   function estado(ok, detalle) {
