@@ -11,3 +11,9 @@ Necesita la función de Supabase `divisor-rutas` (ver GUIA.txt en el zip). Esta 
 Dice qué cajas sortear para las rutas elegidas. Se abre en: https://speedx0102.github.io/divisor/cajas/
 
 Usa el Worker de Cloudflare `aflex-cajas` (solo lectura; el código está en `cajas/conexion-worker.js`). No guarda contraseñas.
+
+## AFLEX Escáner (`escaner/`)
+
+Para el celular: escanea con la cámara, mete el paquete a Left on dock y dice su código postal. Se abre en: https://speedx0102.github.io/divisor/escaner/
+
+Usa el Worker de Cloudflare `aflex-escaner` (el código está en `escaner/conexion-worker.js`). No guarda contraseñas.
