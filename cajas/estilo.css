@@ -1,0 +1,40 @@
+/* Porcelana pulida: misma familia que las demás apps AFLEX */
+:root{--fondo:#F7F5F0;--hoja:#fff;--hoja2:#F1EEE7;--tinta:#1B1F2A;--tinta2:#5E6472;--linea:#E3DFD6;--azul:#1F3A8A;--verde:#2F6B4F;--rojo:#B4232C;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--fondo);color:var(--tinta);font:16px/1.4 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}:focus-visible{outline:3px solid #1F3A8A66;outline-offset:2px}
+h1{font-size:21px;font-weight:800;margin:0;flex:1;letter-spacing:-.01em}h2{margin:0;font-size:24px;letter-spacing:-.01em}
+header{display:flex;gap:10px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--linea)}
+button{border:1px solid transparent;border-radius:999px;min-height:50px;padding:10px 20px;font-weight:700;background:var(--azul);color:#fff;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}button.suave,.mini{background:var(--hoja);color:var(--tinta);border-color:var(--linea)}.mini{min-height:44px;padding:8px 16px;font-size:15px}
+select{min-height:44px;border:1px solid var(--linea);border-radius:999px;background:var(--hoja);padding:0 12px;font-weight:700}
+#login{width:min(420px,calc(100vw - 28px));margin:24px auto;background:var(--hoja);border:1px solid var(--linea);border-radius:20px;padding:22px}#login p{margin:4px 0 16px;color:var(--tinta2)}#login label{display:block;font-weight:600;color:var(--tinta2);margin-bottom:12px}#login button{width:100%}
+#login input,input[type=date]{width:100%;background:#fff;border:1.5px solid var(--linea);border-radius:14px;padding:12px 14px;font-size:17px;color:var(--tinta)}
+#login .mal:empty{display:none}.mal{color:var(--rojo)!important;font-weight:700}
+main{flex:1;display:grid;grid-template-columns:350px 1fr;min-height:0}
+#lado{background:var(--hoja);border-right:1px solid var(--linea);display:flex;flex-direction:column;min-height:0}
+.dia{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:700;gap:10px}.dia input{width:auto;padding:8px 10px}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--azul);flex:none;margin:0}
+#rutas{flex:1;overflow:auto;padding:0 10px}
+.area{display:flex;gap:12px;align-items:center;padding:14px 8px 10px;font-weight:800;border-top:1px solid var(--linea);cursor:pointer}
+.ruta{display:flex;gap:12px;align-items:center;padding:9px 8px 9px 20px;border-radius:12px;cursor:pointer}.ruta:hover{background:var(--hoja2)}.ruta span{flex:1;min-width:0}.ruta small{display:block;color:var(--tinta2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+b{font-variant-numeric:tabular-nums}
+.pie{padding:12px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--linea);display:grid;gap:8px}#buscar{font-size:18px;min-height:56px}
+#centro{overflow:auto;padding:16px 20px calc(24px + env(safe-area-inset-bottom))}
+#escaner{display:flex;gap:8px;margin-bottom:10px}#leer{flex:1;min-width:0;height:60px;border:2px solid var(--azul);border-radius:16px;background:#fff;padding:0 14px;font-size:19px;font-weight:700}#escaner button{border-radius:16px;padding:0 16px;flex:none}#escaner svg{width:26px;height:26px;display:block}[aria-pressed=true]{background:var(--azul)!important;color:#fff!important}
+#aviso{padding:16px 18px;border-radius:20px;color:#fff;font-size:32px;font-weight:800;line-height:1.1;margin-bottom:12px;letter-spacing:-.01em}#aviso small{display:block;font-size:16px;font-weight:600;margin-top:6px;letter-spacing:0;overflow-wrap:anywhere}#aviso.si{background:var(--verde)}#aviso.no{background:var(--rojo)}#aviso.ya{background:#F2C14E;color:var(--tinta)}
+#estado{font-size:18px;margin:4px 0 12px;max-width:60ch}#estado:empty{display:none}progress{width:min(480px,100%);height:14px;accent-color:var(--azul)}
+#resumen{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px}#cifras{font-size:18px}#cifras b{font-size:26px}
+.botones{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chk{display:flex;gap:9px;align-items:center;cursor:pointer;margin-right:6px}
+.caja{background:var(--hoja);border:1px solid var(--linea);border-radius:20px;margin-bottom:10px;display:grid;grid-template-columns:88px minmax(200px,1.1fr) minmax(180px,.8fr) 1.7fr auto;align-items:center;overflow:hidden}
+.caja>div{padding:12px 16px}.caja>.fecha{align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:10px 0;line-height:1.05}.fecha b{font-size:36px}.fecha i{font-style:normal;font-weight:600;font-size:15px}
+.nombre b{font-size:24px;display:block;letter-spacing:-.01em}.nombre small{font-size:12.5px;color:var(--tinta2);overflow-wrap:anywhere}
+.cuenta b{font-size:28px}.cuenta small{display:block;color:var(--tinta2)}.quien{display:flex;flex-wrap:wrap;gap:4px 16px}
+.hecha{opacity:.45}.caja label{display:flex;gap:9px;align-items:center;padding:12px 18px;cursor:pointer;font-weight:700}
+.caja details{grid-column:1/-1;border-top:1px solid var(--linea);padding:6px 16px}.caja summary{cursor:pointer;color:var(--azul);font-weight:700;padding:6px 0}
+.trk{columns:260px;font-size:13.5px;line-height:1.75;margin:4px 0 8px}.trk .ok{color:var(--verde);font-weight:700}
+@media(max-width:1150px){.caja{grid-template-columns:80px 1fr 1fr auto}.quien{grid-column:2/-1;padding-top:0!important}.caja label{grid-row:1;grid-column:4}}
+@media(max-width:800px){main{display:flex;flex-direction:column;overflow:auto}#lado{border:0;flex:1 0 auto}#rutas{overflow:visible}.pie{position:sticky;bottom:0;background:var(--hoja)}#centro{overflow:visible;padding:14px}.solo-rutas #centro{order:-1;padding-bottom:0}.solo-rutas :is(#escaner,#aviso,#resumen,#lista){display:none!important}.solo-cajas #lado{display:none}.solo-cajas #volver{display:inline-block!important;margin-bottom:10px}
+.caja{grid-template-columns:72px 1fr auto}.fecha{grid-row:1/4}.nombre{grid-column:2}.caja label{grid-column:3;grid-row:1;padding:12px 14px}.cuenta,.quien{grid-column:2/-1;padding-top:0!important}}
+@media print{body{height:auto;background:#fff}header,#lado,#volver,#escaner,#aviso,.botones,.caja details{display:none!important}main{display:block}#centro{overflow:visible;padding:0}.caja{break-inside:avoid;grid-template-columns:72px 1.1fr .9fr 2fr auto}.quien{grid-column:auto;padding-top:12px!important}.caja label{grid-column:auto;grid-row:auto}.fecha{color:#000!important;background:#fff!important;border-right:2px solid #000}.hecha{opacity:1}}
