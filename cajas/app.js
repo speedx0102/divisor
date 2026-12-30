@@ -151,7 +151,9 @@ function pintarCajas() {
 let audio;
 function sonar(bien) { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = bien ? 880 : 200; g.gain.value = 0.15; o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + (bien ? 0.12 : 0.45)); } catch (e) { /* sin sonido */ } try { navigator.vibrate && navigator.vibrate(bien ? 60 : [300, 80, 300]); } catch (e) { /* sin vibración */ } }
 // Lee el código aunque el lector traiga otros signos
-const limpiarCodigo = (v) => { const s = v.toUpperCase().trim(), m = s.match(/SPX[A-Z]{3}\d{6,}/) || s.match(/[A-Z]{2,6}\d{8,}/); return m && !paquetes.has(s) ? m[0] : s; };
+// Tracking completo, también los que terminan en letra (SPXBOS126915403848R, USPDPPS0000079124N). Si no calza, como antes.
+const COMPLETO = /(?:^|[^A-Z0-9])(SPX[A-Z]{3}(?:\d{18}|\d{12})[A-Z]?|YWE\d{14}|GRO\d{8}|[A-Z]{7}\d{10}[A-Z])(?![A-Z0-9])/;
+const limpiarCodigo = (v) => { const s = v.toUpperCase().trim(), c = s.match(COMPLETO); if (c) return c[1]; const m = s.match(/SPX[A-Z]{3}\d{6,}/) || s.match(/[A-Z]{2,6}\d{8,}/); return m && !paquetes.has(s) ? m[0] : s; };
 let espera; // lectores que no mandan Enter
 $('leer').oninput = () => { clearTimeout(espera); if ($('leer').getAttribute('inputmode') !== 'none') return; const v = $('leer').value; if (v.trim().length >= 12) espera = setTimeout(() => { if ($('leer').value === v) $('escaner').requestSubmit(); }, 120); };
 $('teclado').onclick = () => { const on = $('leer').getAttribute('inputmode') === 'none'; $('leer').setAttribute('inputmode', on ? 'text' : 'none'); $('teclado').setAttribute('aria-pressed', String(on)); $('leer').blur(); $('leer').focus(); };

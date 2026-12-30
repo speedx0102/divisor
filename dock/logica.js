@@ -24,8 +24,11 @@ const Dock = (() => {
   }
   // Fallas que no son del paquete: se vuelve a intentar
   const reintentar = (m) => /scans at the same time|constraintviolation|could not execute statement|_idx\]|duplicate entry|deadlock|lock wait|http\s*5\d\d|timeout|tiempo de espera|sin conexi|network/i.test(String(m || ""));
+  // Tracking completo, también los que terminan en letra (SPXBOS126915403848R, USPDPPS0000079124N). Si no calza, como antes.
+  const COMPLETO = /(?:^|[^A-Z0-9])(SPX[A-Z]{3}(?:\d{18}|\d{12})[A-Z]?|YWE\d{14}|GRO\d{8}|[A-Z]{7}\d{10}[A-Z])(?![A-Z0-9])/;
   function limpiar(t) {
     let s = String(t || "").toUpperCase().trim();
+    const c = s.match(COMPLETO); if (c) return c[1];
     const m = s.match(/SPX[A-Z]{3}\d{6,}/) || s.match(/[A-Z]{2,6}\d{8,}/);
     if (m) s = m[0];
     return s.replace(/[^A-Z0-9_-]/g, "");
