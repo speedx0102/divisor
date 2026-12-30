@@ -473,6 +473,7 @@ dialog .panel{background:var(--hoja)}
     <button class="tile" data-ir="letras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 16l3-8 3 8M10 13.5h4"/></svg><b>Letras</b><span>Cambiar letras repetidas</span></button>
     <button class="tile" id="tile-drivers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><b>Drivers</b><span>Lista de la ciudad</span></button>
    </div>
+   <button class="btn btn-suave btn-ancho" data-ir="historial" style="margin-top:12px">↶ Historial y deshacer</button>
    <div class="herramientas">
     <a id="abrir-paquetes" class="herr" href="paquetes.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>Revisar paquetes</a>
     <a id="abrir-estados" class="herr" href="estados.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V4h3M18 4h3v3M21 17v3h-3M6 20H3v-3"/><path d="M7 12l3 3 7-7"/></svg>Escaneos</a>
@@ -487,6 +488,11 @@ dialog .panel{background:var(--hoja)}
      <h2 id="titulo"></h2>
      <p class="cifras" id="cifras"></p>
      <ul class="pasos" id="pasos"></ul>
+    </div>
+    <div class="hoja hidden" id="lotes-sec">
+     <h3>Lotes de este día</h3>
+     <p class="sub">Solo se une y se divide lo que esté marcado. Lo que está sin finalizar no se toca.</p>
+     <div id="lotes"></div>
     </div>
     <div class="hoja">
      <h3>Códigos postales</h3>
@@ -538,6 +544,15 @@ dialog .panel{background:var(--hoja)}
     <div id="dev-res"></div>
    </div>
   </div>
+  <!-- HISTORIAL -->
+  <div id="v-historial" class="vista hidden">
+   <div class="hoja">
+    <h3>Historial</h3>
+    <p class="sub">Antes de unir, dividir o repartir se guarda en qué ruta estaba cada paquete. Toca «Deshacer» y vuelven a como estaban, aunque hayas borrado en SpeedX el batch que quedó en 0.</p>
+    <div id="h-lista"></div>
+   </div>
+   <button class="btn btn-suave btn-ancho" id="h-letras">Los cambios de letras se deshacen en «Letras»</button>
+  </div>
   <!-- LETRAS -->
   <div id="v-letras" class="vista hidden">
    <div class="hoja">
@@ -569,6 +584,14 @@ dialog .panel{background:var(--hoja)}
  </div>
 </div>
 
+<dialog id="h-conf">
+ <div class="panel">
+  <div class="agarre"></div>
+  <h2>¿Deshacer este cambio?</h2>
+  <div id="h-conf-txt"></div>
+  <div class="fila"><button id="h-no" class="btn btn-suave">Cancelar</button><button id="h-si" class="btn btn-pri">Sí, deshacer</button></div>
+ </div>
+</dialog>
 <dialog id="lt-conf">
  <div class="panel">
   <div class="agarre"></div>
@@ -582,7 +605,7 @@ dialog .panel{background:var(--hoja)}
  <div class="panel">
   <div class="agarre"></div>
   <h2>¿Deshacer el cambio de letras?</h2>
-  <p class="sub">Los paquetes vuelven a sus rutas de antes, con su letra de antes, y se asignan otra vez a los mismos drivers (tendrán que aceptar de nuevo). Si alguna ruta vieja ya la borraste, esos paquetes se quedan donde están.</p>
+  <p class="sub">Los paquetes vuelven a sus rutas de antes, con su letra de antes, y se asignan otra vez a los mismos drivers (tendrán que aceptar de nuevo). Si alguna ruta vieja ya la borraste, se crea otra vez con su nombre (SpeedX no deja repetirle la letra).</p>
   <div class="fila"><button id="lt-des-no" class="btn btn-suave">Cancelar</button><button id="lt-des-si" class="btn btn-pri">Sí, deshacer</button></div>
  </div>
 </dialog>
@@ -592,7 +615,7 @@ dialog .panel{background:var(--hoja)}
   <div class="agarre"></div>
   <h2>¿Hacer todo en SpeedX?</h2>
   <div id="conf-txt"></div>
-  <p class="sub" style="margin-top:12px">Dividir rutas no se puede deshacer con un botón. Ninguna ruta se borra. Deja la app abierta hasta que termine.</p>
+  <p class="sub" style="margin-top:12px">Si te equivocas, en <b>Historial</b> lo puedes deshacer. Ninguna ruta se borra. Deja la app abierta hasta que termine.</p>
   <div class="fila"><button id="conf-no" class="btn btn-suave">Cancelar</button><button id="conf-si" class="btn btn-pri">Sí, hacerlo</button></div>
  </div>
 </dialog>
@@ -705,7 +728,7 @@ dialog .panel{background:var(--hoja)}
   <div class="barra-p"><i id="prog-barra"></i></div>
   <p class="aviso" id="prog-aviso">Deja la app abierta y la pantalla encendida.</p>
   <details><summary>Ver detalle</summary><div id="log" class="log"></div></details>
-  <button id="prog-cerrar" class="btn btn-pri btn-ancho hidden">Ver cómo quedaron</button>
+  <button id="prog-deshacer" class="btn btn-suave btn-ancho hidden" style="margin-bottom:8px">↶ Deshacer esto</button><button id="prog-cerrar" class="btn btn-pri btn-ancho hidden">Ver cómo quedaron</button>
  </div>
 </div>
 
@@ -763,8 +786,58 @@ const Logica = (() => {
     return out;
   }
 
+  /** Ruta de un lote que todavía no se finaliza: SpeedX la marca «Sin finalizar» (preview) y no deja dividirla, unirla ni asignarla. */
+  const sinFinalizar = (r) => !!r && r.preview === true;
+  const loteDe = (r) => { const m = String((r && (r.sourceRouteName || r.name)) || "").match(/batch\s*(\d+)/i) || String((r && r.name) || "").match(/batch\s*(\d+)/i); return m ? m[1] : ""; };
+  /** Ya salió (o se cerró): sus paquetes no se mueven. */
+  const yaSalio = (r) => ![null, undefined, "", "NO_START"].includes(r.statStatus) || /DELIVER|^LOADING$|IN_PROGRESS|COMPLET|CLOS|CANCEL|FINISH/i.test(r.status || "");
+
+  /**
+   * Cómo volver a dejar cada paquete en la ruta donde estaba. Se calcula con lo que SpeedX tiene AHORA, así sirve aunque
+   * después se haya vuelto a dividir, unir o borrar una ruta. op.rutas = [{id, nuevoId?, nombre, fecha, driverId, t:[trackings]}]
+   */
+  function planDeshacer(op, rutasAhora, detalles) {
+    const porId = new Map(rutasAhora.map((r) => [String(r.id), r])), donde = new Map();
+    for (const r of rutasAhora) for (const i of (detalles[r.id] || {}).items || []) if (i.trackingNo) donde.set(String(i.trackingNo).toUpperCase(), { r, id: i.id });
+    const mover = new Map(), crear = [], renombrar = [], quitar = new Map(), bloqueados = new Map(), noEstan = [];
+    let yaEstan = 0;
+    const traba = (nombre, motivo) => { const k = nombre + "|" + motivo; if (!bloqueados.has(k)) bloqueados.set(k, { nombre, motivo, n: 0 }); bloqueados.get(k).n++; };
+    const motivoDe = (r) => (sinFinalizar(r) ? "su lote está sin finalizar" : yaSalio(r) ? "ya salió a repartir" : "");
+    op.rutas.forEach((o, k) => {
+      const d = porId.get(String(o.nuevoId || "")) || porId.get(String(o.id)), mal = d ? motivoDe(d) : "";
+      let van = 0;
+      for (const t of o.t) {
+        const w = donde.get(String(t).toUpperCase());
+        if (!w) { noEstan.push(t); continue; }
+        if (d && w.r.id === d.id) { yaEstan++; continue; }
+        if (mal) { traba(d.name, mal); continue; }
+        const m = motivoDe(w.r);
+        if (m) { traba(w.r.name, m); continue; }
+        const c = w.r.id + ">" + k;
+        if (!mover.has(c)) mover.set(c, { origen_id: w.r.id, origen: w.r.name, k, destino: o.nombre, item_ids: [], trackings: [] });
+        mover.get(c).item_ids.push(w.id); mover.get(c).trackings.push(t); van++;
+        if (w.r.driverId) quitar.set(w.r.id, w.r);
+      }
+      if (!d) { if (van) crear.push({ k, nombre: o.nombre }); return; }
+      if (mal) return;
+      if (d.driverId && String(d.driverId) !== String(o.driverId || "") || d.driverId && van) quitar.set(d.id, d);
+      if (d.name !== o.nombre) renombrar.push({ id: d.id, de: d.name, a: o.nombre });
+    });
+    const movs = [...mover.values()], salen = {};
+    for (const m of movs) salen[m.origen_id] = (salen[m.origen_id] || 0) + m.item_ids.length;
+    const esDestino = new Map(op.rutas.map((o) => { const d = porId.get(String(o.nuevoId || "")) || porId.get(String(o.id)); return [d ? d.id : null, o]; }));
+    // Se le devuelve el driver a la ruta que lo tenía desde antes, y a la que se queda con paquetes que no son de este cambio
+    const quitarL = [...quitar.values()].map((r) => {
+      const o = esDestino.get(r.id), quedan = ((detalles[r.id] || {}).items || []).filter((i) => i.trackingNo).length - (salen[r.id] || 0);
+      const vuelve = o ? !!o.driverId && String(o.driverId) === String(r.driverId) : quedan > 0;
+      return { id: r.id, nombre: r.name, driver: String(r.driver || "").trim(), driverId: r.driverId, dspId: r.dspId, fleetId: r.fleetId, fecha: r.deliverDate || op.fecha, vuelve };
+    });
+    return { mover: movs, crear, renombrar, quitar: quitarL, bloqueados: [...bloqueados.values()], noEstan, yaEstan, n: movs.reduce((a, m) => a + m.item_ids.length, 0),
+      nada: !movs.length && !renombrar.length && !quitarL.length };
+  }
+
   function esEditable(r) {
-    return !r.driverId && [null, undefined, "", "NO_START"].includes(r.statStatus) &&
+    return !sinFinalizar(r) && !r.driverId && [null, undefined, "", "NO_START"].includes(r.statStatus) &&
       !["DISPATCHED", "IN_PROGRESS", "COMPLETED", "CANCELED", "CANCELLED"].includes(r.status);
   }
 
@@ -1712,7 +1785,7 @@ const Logica = (() => {
     return !!(nm && k(r.name) === nm && textos.some((t) => cod && cod.includes(t) && t.length >= 4));
   }
 
-  return { zip5, sufijos, etiqueta, baseNombre, mapaGrupos, esEditable, conteoZips, planear, ejecutar,
+  return { sinFinalizar, loteDe, yaSalio, planDeshacer, zip5, sufijos, etiqueta, baseNombre, mapaGrupos, esEditable, conteoZips, planear, ejecutar,
     fechaLocal, fechaDeRuta, origenAnterior, esLaRuta,
     unionesDelDia, cambiarUniones, contarUso, uid, planTraer, moverSueltos, repartir, metas, proyectar, ubicadas, nombreConDriver, emparejar, costoGrupo,
     marco, opcionesCorte, prepararCalles, contarCruces, separarAvenidas, edificios, repartirEdificios };
@@ -1826,7 +1899,7 @@ $('login-form').onsubmit=async e=>{
 $('logout').onclick=()=>{token='';store.del('token');plan=null;show('plan',false);$('ajustes').close();mostrarLogin();};
 
 // ---------- pantallas (inicio, dividir, repartir, traer) con transiciones
-const TITULOS={dividir:'Dividir',repartir:'Repartir',traer:'Unir días',letras:'Letras'};
+const TITULOS={dividir:'Dividir',repartir:'Repartir',traer:'Unir días',letras:'Letras',historial:'Historial'};
 let vista='inicio';
 const pocoMovimiento=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 function ir(v,{atras=false,historial=true}={}){
@@ -1842,6 +1915,7 @@ function ir(v,{atras=false,historial=true}={}){
  actualizarFinal();
  if(v==='traer'&&typeof pintarTraer==='function'){pintarTraer();pintarDevRutas();pintarDev();}
  if(v==='letras'&&typeof pintarLetras==='function')pintarLetras();
+ if(v==='historial')abrirHistorial();
 }
 document.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>ir(b.dataset.ir));
 $('atras').onclick=()=>{if(history.state&&history.state.v)history.back();else ir('inicio',{atras:true});};
@@ -1931,8 +2005,18 @@ function inicio(){
 }
 
 async function leerEstado(c){const j=await fn({accion:'estado_leer',ciudad:c});estado=j.datos||{guardadas:[],dias:{}};estadoCiudad=c;}
-async function guardarEstado(){await fn({accion:'estado_guardar',ciudad:estadoCiudad,datos:estado});}
+// El historial se une con el que guardó otro teléfono: gana la versión más nueva de cada cambio
+function juntarOps(a,b){
+ const m=new Map();for(const o of [...(a||[]),...(b||[])]){const v=m.get(o.id);if(!v||(o.rev||0)>=(v.rev||0))m.set(o.id,o);}
+ let n=0;return [...m.values()].sort((x,y)=>y.id-x.id).filter((o,k)=>{n+=o.rutas.reduce((s,r)=>s+r.t.length,0);return k===0||(k<15&&n<=20000);});
+}
+async function guardarEstado(){
+ const c=estadoCiudad,e=estado;
+ if((e.ops||[]).length){let j=null;try{j=await fn({accion:'estado_leer',ciudad:c});}catch(x){if(x.config||x.sesion)throw x;}
+  if(j)e.ops=juntarOps((j.datos||{}).ops,e.ops);}
+ await fn({accion:'estado_guardar',ciudad:c,datos:e});}
 
+let leidoEn=0;
 async function cargar(recargar){
  if(trabajando)return;
  const mio=++pedido,c=ciudad,fecha=$('fecha').value;
@@ -1947,7 +2031,7 @@ async function cargar(recargar){
    const trabajo=async()=>{while(pend.length){const r=pend.shift();det[r.id]=await SX.detalle(r.id);hechos++;if(mio===pedido)$('cargando-txt').textContent=`Leyendo rutas… ${hechos} de ${total}`;}};
    await Promise.all([trabajo(),trabajo(),trabajo(),trabajo()]);
    if(mio!==pedido)return;
-   rutas=rs;detalles=det;cargado={ciudad:c,fecha};
+   rutas=rs;detalles=det;cargado={ciudad:c,fecha};leidoEn=Date.now();
   }
   replanear();
  }catch(x){if(mio===pedido&&!x.config&&!x.sesion){err('err',x.message);show('plan',false);show('final',false);$('dividir-espera').textContent=x.message;show('dividir-espera',true);}}
@@ -1955,7 +2039,21 @@ async function cargar(recargar){
 }
 // Rutas que ya repartiste entre drivers: el plan («Hacer todo», uniones) ya no las toca ni las vuelve a juntar.
 function repartidas(f){f=f||(cargado&&cargado.fecha);return new Set(((((estado||{}).dias||{})[f]||{}).repartidas||[]).map(String));}
-function rutasParaPlan(rs,f){const s=repartidas(f);return (rs||rutas).filter(r=>!s.has(String(r.id)));}
+function lotesFuera(f){f=f||(cargado&&cargado.fecha);return new Set((((estado||{}).dias||{})[f]||{}).lotesFuera||[]);}
+function rutasParaPlan(rs,f){const s=repartidas(f),x=lotesFuera(f);return (rs||rutas).filter(r=>!s.has(String(r.id))&&!x.has(Logica.loteDe(r)));}
+function pintarLotes(){
+ const L=new Map(),fuera=lotesFuera();
+ for(const r of rutas){const sf=Logica.sinFinalizar(r),n=itemsDe(detalles,r).length||(r.total||0);if(!n||!(sf||Logica.esEditable(r)))continue;
+  const k=Logica.loteDe(r);if(!L.has(k))L.set(k,{k,sf:false,n:0,rutas:[]});const l=L.get(k);l.sf=l.sf||sf;l.n+=n;l.rutas.push(r.name);}
+ const ls=[...L.values()].sort((a,b)=>a.sf-b.sf||String(a.k).localeCompare(String(b.k)));
+ plan.sinFinalizar=ls.filter(l=>l.sf);
+ show('lotes-sec',ls.some(l=>l.sf)||ls.length>1||fuera.size>0);
+ $('lotes').innerHTML=ls.map(l=>`<div class="vieja${l.sf||fuera.has(l.k)?' off':''}"><label class="arriba">${l.sf?'<span style="flex:none" aria-hidden="true">🔒</span>':`<input type="checkbox" data-lote="${esc(l.k)}"${fuera.has(l.k)?'':' checked'}>`}<span>${l.k?'Lote '+esc(l.k):'Sin lote'} <small>${l.sf?'· sin finalizar en SpeedX: no se toca':'· '+num(l.rutas.length)+(l.rutas.length===1?' ruta':' rutas')}</small></span><b>${num(l.n)}</b></label></div>`).join('');
+ document.querySelectorAll('[data-lote]').forEach(i=>i.onchange=async()=>{
+  const f=cargado.fecha;estado.dias=estado.dias||{};const d=estado.dias[f]=estado.dias[f]||{manuales:[],quitadas:[]},x=new Set(d.lotesFuera||[]);
+  i.checked?x.delete(i.dataset.lote):x.add(i.dataset.lote);d.lotesFuera=[...x];replanear();
+  try{await guardarEstado();}catch(e){if(!e.config)err('err','No se pudo guardar: '+e.message);}});
+}
 function marcarRepartidas(f,ids,quitar){
  estado.dias=estado.dias||{};const d=estado.dias[f]=estado.dias[f]||{manuales:[],quitadas:[]};
  const s=new Set((d.repartidas||[]).map(String));for(const id of ids)quitar?s.delete(String(id)):s.add(String(id));d.repartidas=[...s];
@@ -1968,9 +2066,9 @@ function replanear(){
  plan=Logica.planear(rsP,detalles,usar,dig);
  const suf=Logica.sufijos(new Set([...Object.keys(conteo),...info.flatMap(g=>g.zips)]),dig);
  plan.uniones=usar;plan.guardadas=info.map(g=>Object.assign(g,{etiqueta:Logica.etiqueta(g.zips,dig,suf)}));
- plan.no_editables=rutas.filter(r=>!Logica.esEditable(r)).map(r=>({nombre:r.name,paquetes:r.total,driver:r.driver||''}));
+ plan.no_editables=rutas.filter(r=>!Logica.esEditable(r)&&!Logica.sinFinalizar(r)).map(r=>({nombre:r.name,paquetes:r.total,driver:r.driver||''}));
  const rp=repartidas();plan.repartidas=rutas.filter(r=>Logica.esEditable(r)&&rp.has(String(r.id))).map(r=>({id:r.id,nombre:r.name,paquetes:((detalles[r.id]||{}).items||[]).filter(i=>i.trackingNo).length}));
- sel.clear();pintar();
+ sel.clear();pintarLotes();pintar();if(vista==='historial')pintarHistorial();
  if(vista==='letras'&&typeof pintarLetras==='function')pintarLetras();
 }
 async function uniones(c){
@@ -1990,7 +2088,7 @@ function pintar(){
  contar($('st-rutas'),r.rutas);contar($('st-paq'),r.paquetes);contar($('st-div'),r.divisiones);
  $('tl-dividir').textContent=(r.movimientos+r.divisiones+r.nombres)>0?`${num(r.divisiones)} por dividir · ${num(r.nombres)} nombres`:'Todo listo ✓';
  $('titulo').textContent=`${cargado.ciudad}, ${nombreFecha(cargado.fecha)}`;
- $('cifras').innerHTML=r.rutas?`<b>${num(r.rutas)}</b> rutas, <b>${num(r.paquetes)}</b> paquetes y <b>${num(plan.grupos.length)}</b> códigos postales.`:'No hay rutas que se puedan dividir en esta fecha. Prueba con otra fecha o ciudad.';
+ $('cifras').innerHTML=r.rutas?`<b>${num(r.rutas)}</b> rutas, <b>${num(r.paquetes)}</b> paquetes y <b>${num(plan.grupos.length)}</b> códigos postales.`:plan.sinFinalizar.length?'El lote de este día está <b>sin finalizar</b> en SpeedX. Finalízalo allá, vuelve a leer las rutas y aquí se podrá dividir.':'No hay rutas que se puedan dividir en esta fecha. Prueba con otra fecha o ciudad.';
  const pasos=[];
  if(r.paquetes_movidos)pasos.push(['ic-azul','⇄',`Junta <b>${num(r.paquetes_movidos)}</b> paquetes del mismo código que están en otras rutas`]);
  if(r.divisiones)pasos.push(['ic-amar','✂',`Divide <b>${num(r.divisiones)}</b> ${r.divisiones===1?'ruta':'rutas'} por código postal`]);
@@ -2072,7 +2170,7 @@ $('conf-si').onclick=async()=>{
  $('confirmar').close();
  const {ciudad:c,fecha}=cargado,dig=+$('digitos').value,usar=plan.uniones;
  const pasosTot=Math.max(1,plan.mover.length+plan.rutas.reduce((s,p)=>s+(p.accion==='dividir'?p.nombres.length+1:1),0)+1);
- let hechos=0;
+ let hechos=0,op=null;
  trabajando=true;
  const P=$('progreso');P.className='progreso';$('prog-titulo').textContent='Trabajando en SpeedX…';$('prog-aviso').classList.remove('hidden');
  show('prog-cerrar',false);$('prog-barra').style.width='3%';
@@ -2085,6 +2183,8 @@ $('conf-si').onclick=async()=>{
   log(`Leyendo las rutas de ${c}…`);
   const rs=rutasParaPlan(await SX.rutas(fecha,c),fecha);const det={};
   for(const r of rs)if(Logica.esEditable(r)&&(r.total||r.parcelCount||0)>0)det[r.id]=await SX.detalle(r.id);
+  const pl=Logica.planear(rs,det,usar,dig),toca=new Set([...pl.mover.flatMap(m=>[m.origen_id,m.destino_id]),...pl.rutas.filter(p=>p.accion==='nombrar'||p.accion==='dividir').map(p=>p.id)]);
+  op=await abrirOp('hacer',fecha,rs.filter(r=>toca.has(r.id)).map(r=>({r,items:itemsDe(det,r)})));log('Guardado cómo estaba cada ruta, para poder deshacer.');
   await Logica.ejecutar(SX,rs,det,usar,dig,log);
   try{Logica.contarUso(estado,fecha,usar);await guardarEstado();}catch(e){log('(No se pudo guardar el uso de las uniones: '+e.message+')');}
  }catch(x){error=x.message;log('ERROR: '+error);}
@@ -2092,10 +2192,10 @@ $('conf-si').onclick=async()=>{
  $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
  if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=error+' Lo que ya se hizo quedó hecho. Vuelve a pulsar Hacer todo y solo hará lo que falta.';}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent='Las rutas ya están divididas y con nombre en SpeedX.';}
- show('prog-cerrar',true);
- cargar(true);
+ await cerrarOp(op,error,op?op.rutas.flatMap(o=>o.t):[]);
 };
 $('prog-cerrar').onclick=()=>show('progreso',false);
+new MutationObserver(()=>{if($('prog-cerrar').classList.contains('hidden'))show('prog-deshacer',false);}).observe($('prog-cerrar'),{attributes:true,attributeFilter:['class']});
 
 // ================================================= traer paquetes de rutas sin driver de días anteriores
 let traer=null;
@@ -2130,8 +2230,8 @@ async function buscarTraer(b,fechas,etiqueta,dias){
   if(!cargado||cargado.ciudad!==c||cargado.fecha!==f0)return;
   const vs=viejas.filter(r=>itemsDe(det,r).length)
    .sort((a,b)=>String(b.deliverDate||'').localeCompare(String(a.deliverDate||''))||String(a.name).localeCompare(String(b.name)));
-  // Al principio todas van marcadas y «por código postal». Tú quitas las que no quieras o eliges otra ruta.
-  traer={ciudad:c,fecha:f0,dias,etiqueta,viejas:vs,det,elegidas:new Set(vs.map(r=>r.id)),destino:{},sueltos:''};
+  // Al principio no va ninguna marcada: tú eliges cuáles se unen (antes iban todas y se unía todo).
+  traer={ciudad:c,fecha:f0,dias,etiqueta,viejas:vs,det,elegidas:new Set(),destino:{},sueltos:''};
   pintarTraer();
  }catch(x){if(!x.config&&!x.sesion)err('err',x.message);}
  finally{b.disabled=false;$('traer-buscar-dia').textContent='Buscar rutas de ese día';pintarDias();if(traer&&dias)b.textContent=`Buscar otra vez (${diasAtras} ${diasAtras===1?'día':'días'})`;}
@@ -2158,6 +2258,7 @@ function pintarTraer(){
  if(!t.viejas.length){box.innerHTML=`<p class="listo">✓ No hay rutas sin driver con paquetes ${t.dias?`en los ${t.dias} ${t.dias===1?'día':'días'} anteriores`:esc(t.etiqueta)}.</p>`;return;}
  const hoyEd=rutas.filter(r=>Logica.esEditable(r)&&r.id in detalles).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
  if(t.sueltos&&!hoyEd.some(r=>String(r.id)===String(t.sueltos)))t.sueltos='';
+ if(!hoyEd.length){box.innerHTML=`<p class="nota">${rutas.some(Logica.sinFinalizar)?`El lote del ${esc(fCh(t.fecha))} está sin finalizar en SpeedX. Finalízalo allá, vuelve a leer las rutas y después une.`:`No hay rutas del ${esc(fCh(t.fecha))} donde meter los paquetes.`}</p>`;return;}
  const p=planElegido(),sueltos=p.sinDestino.reduce((s,g)=>s+g.items.length,0);
  const nEleg=t.viejas.filter(r=>t.elegidas.has(r.id)).length,pkEleg=t.viejas.filter(r=>t.elegidas.has(r.id)).reduce((s,r)=>s+itemsDe(t.det,r).length,0);
  const ops=(sel)=>`<option value="">Por código postal (automático)</option>${hoyEd.map(r=>`<option value="${r.id}"${String(sel)===String(r.id)?' selected':''}>Todo a ${esc(r.name)}</option>`).join('')}`;
@@ -2186,13 +2287,14 @@ async function hacerTraer(){
  const nR=new Set(movs.map(m=>m.origen_id)).size;
  if(!confirm(`¿Pasar ${n} paquetes de ${nR} ${nR===1?'ruta':'rutas'} sin driver a las rutas de ${nombreFecha(t.fecha)}?\n\nNo se borra ninguna ruta.`))return;
  trabajando=true;
- const P=$('progreso');P.className='progreso';$('prog-titulo').textContent='Pasando paquetes en SpeedX…';$('prog-aviso').classList.remove('hidden');
+ const P=$('progreso');P.className='progreso';let op=null;$('prog-titulo').textContent='Pasando paquetes en SpeedX…';$('prog-aviso').classList.remove('hidden');
  show('prog-cerrar',false);$('prog-barra').style.width='3%';
  const lineas=[];let hechos=0;const log=t=>{lineas.push(t);$('log').textContent=lineas.join('\n');$('prog-paso').textContent=t;};
  let lock=null;try{lock=await navigator.wakeLock?.request('screen');}catch(e){}
  const salir=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',salir);
  let error='';
  try{
+  op=await opDeMovs('traer',t.fecha,movs,log);
   for(const m of movs){
    log(`Moviendo ${m.n} paquete(s) de ${m.origen} → ${m.destino}`);
    await SX.mover(m.origen_id,m.destino_id,m.item_ids);
@@ -2207,8 +2309,149 @@ async function hacerTraer(){
  $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
  if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=`${error} Se pasaron ${hechos} de ${n}. Lo que ya se movió quedó movido.`;}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=`Se pasaron ${hechos} paquetes.`;}
- show('prog-cerrar',true);traer=null;
- cargar(true);
+ traer=null;await cerrarOp(op,error,error?[]:movs.flatMap(m=>m.trackings));
+}
+
+// ================================================= historial: deshacer uniones y divisiones
+const OPT={hacer:'Unir, dividir y nombrar',repartir:'Repartir entre drivers',traer:'Unir días',devolver:'Devolver a su día'};
+const tocar=op=>{op.rev=(op.rev||0)+1;return op;};
+/** Guarda cómo está cada ruta ANTES de moverla. Si no se puede guardar, no se mueve nada. */
+async function abrirOp(tipo,fecha,lista,fechas){
+ const op={id:Date.now(),rev:1,tipo,fecha,fechas:fechas||[fecha],usuario,estado:'haciendo',rutas:lista.map(({r,items})=>({id:r.id,nombre:r.name,fecha:r.deliverDate||fecha,dspId:r.dspId||null,fleetId:r.fleetId||null,driverId:r.driverId||null,driver:String(r.driver||'').trim(),t:items.map(i=>i.trackingNo)}))};
+ estado.ops=[op,...(estado.ops||[])];
+ try{await guardarEstado();}catch(x){estado.ops=estado.ops.filter(o=>o!==op);throw new Err('No pude guardar cómo estaban las rutas ('+x.message+'), así que no moví nada.',{sesion:x.sesion,config:x.config});}
+ return op;
+}
+/** Para lo que mueve paquetes sueltos: vuelve a leer las rutas y revisa que nada cambió antes de guardar y mover. */
+async function opDeMovs(tipo,fecha,movs,log){
+ log('Revisando las rutas en SpeedX…');
+ const ids=new Set(movs.flatMap(m=>[String(m.origen_id),String(m.destino_id)])),lista=[],fechas=new Set([fecha,...movs.map(m=>m.fecha),...((dev&&dev.destinos)||[]).filter(r=>ids.has(String(r.id))).map(r=>r._f)].filter(Boolean));
+ for(const f of fechas)for(const r of await SX.rutas(f,cargado.ciudad))if(ids.has(String(r.id))&&!lista.some(x=>x.r.id===r.id))lista.push({r});
+ for(const id of ids)if(!lista.some(x=>String(x.r.id)===id))throw new Err('Una de las rutas ya no está en SpeedX. Búscalas otra vez.');
+ const sf=lista.find(x=>Logica.sinFinalizar(x.r));if(sf)throw new Err(`«${sf.r.name}» es de un lote sin finalizar. No moví nada.`);
+ for(const x of lista)x.items=((await SX.detalle(x.r.id)).items||[]).filter(i=>i.trackingNo);
+ for(const m of movs){const hay=new Set(lista.find(x=>x.r.id===m.origen_id).items.map(i=>String(i.id)));if(m.item_ids.some(i=>!hay.has(String(i))))throw new Err(`«${m.origen}» cambió desde que la buscaste. Búscala otra vez; no moví nada.`);}
+ // Se guarda solo lo que se va a mover, con la ruta de donde sale: deshacer no toca lo demás
+ const mios=lista.map(x=>{const v=new Set(movs.filter(m=>m.origen_id===x.r.id).flatMap(m=>m.item_ids.map(String)));return {r:x.r,items:x.items.filter(i=>v.has(String(i.id)))};}).filter(x=>x.items.length);
+ const op=await abrirOp(tipo,fecha,mios,[...fechas]);log('Guardado cómo estaba cada ruta, para poder deshacer.');return op;
+}
+/** Al terminar: vuelve a leer, cuenta que no falte ningún paquete y ofrece deshacer. */
+async function cerrarOp(op,error,debenEstar){
+ const P=$('progreso'),fin=$('prog-paso').textContent;let faltan=null;
+ if(op&&!error&&debenEstar.length)$('prog-paso').textContent=fin+' Contando que no falte ninguno…';
+ for(let v=0;v<2;v++){
+  const t0=Date.now();await cargar(true);
+  if(leidoEn<t0||!debenEstar.length||error)break;
+  const hay=new Set(Object.values(detalles).flatMap(d=>(d.items||[]).map(i=>String(i.trackingNo||'').toUpperCase())));
+  faltan=debenEstar.filter(t=>!hay.has(String(t).toUpperCase()));if(!faltan.length)break;
+  await new Promise(ok=>setTimeout(ok,3000));
+ }
+ if(op){
+  op.estado='hecho';op.error=error||'';if(faltan)op.faltan=faltan.slice(0,300);tocar(op);try{await guardarEstado();}catch(e){}
+  if(faltan&&faltan.length){P.className='progreso con-error';$('prog-titulo').textContent=`Faltan ${num(faltan.length)} paquetes`;$('prog-paso').textContent='No los encuentro en las rutas de este día. No borres ninguna ruta: búscalos en SpeedX o toca «Deshacer».';$('log').textContent+='\nFALTAN:\n'+faltan.join('\n');}
+  else if(faltan)$('prog-paso').textContent=fin+` Conté los ${num(debenEstar.length)} paquetes: están todos.`;
+  else if(!error&&debenEstar.length)$('prog-paso').textContent=fin+' No pude contar los paquetes: vuelve a leer las rutas.';
+  $('prog-deshacer').onclick=()=>{show('progreso',false);ir('historial');pedirDeshacer(op.id);};
+ }
+ show('prog-deshacer',!!op);show('prog-cerrar',true);
+}
+async function abrirHistorial(){
+ $('h-lista').innerHTML='<p class="sub">Leyendo el historial…</p>';
+ try{if(estadoCiudad!==ciudad)await leerEstado(ciudad);else{const j=await fn({accion:'estado_leer',ciudad});estado.ops=juntarOps((j.datos||{}).ops,estado.ops);}}catch(x){if(x.config||x.sesion)return;}
+ pintarHistorial();
+}
+$('h-letras').onclick=()=>{ir('letras');};
+const hCuando=ms=>new Date(ms).toLocaleString('es-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+function pintarHistorial(){
+ const H=estado.ops||[];
+ if(!H.length){$('h-lista').innerHTML='<p class="vacio-txt">Todavía no hay cambios. Aquí aparece lo que hagas desde ahora; lo que hiciste antes de esta versión no quedó guardado.</p>';return;}
+ $('h-lista').innerHTML=H.map(o=>{const n=o.rutas.reduce((s,r)=>s+r.t.length,0),des=o.estado==='deshecho',a=o.estado==='deshaciendo';
+  return `<div class="lt-item"><div class="lt-cab"><b>${esc(OPT[o.tipo]||o.tipo)}</b><span class="pill ${des?'':a||o.error||(o.faltan||[]).length?'p-amar':'p-verde'}">${des?'Deshecho':a?'Deshacer sin terminar':o.estado==='haciendo'?'Se cortó':o.error?'Con error':(o.faltan||[]).length?`Faltan ${num(o.faltan.length)}`:'Hecho'}</span></div>
+  <p class="sub" style="margin:0">${esc(hCuando(o.id))}${o.usuario?' · '+esc(o.usuario):''} · rutas del ${esc(fCh(o.fecha))}</p>
+  <p class="sub" style="margin:0">${num(o.rutas.length)} ${o.rutas.length===1?'ruta':'rutas'} y ${num(n)} paquetes</p>
+  ${o.error?`<p class="nota">${esc(o.error)}</p>`:''}${o.nota?`<p class="sub" style="margin:0">${esc(o.nota)}</p>`:''}
+  <details class="mas"><summary>Cómo estaba antes</summary><ul class="simple">${o.rutas.map(r=>`<li><b>${esc(r.nombre)}</b>: ${num(r.t.length)} paquetes${r.driver?' · '+esc(r.driver):''}</li>`).join('')}</ul></details>
+  ${des?'':`<div class="lt-acc"><button class="btn ${a?'btn-pri':'btn-suave'}" data-hdes="${o.id}">${a?'Continuar':'↶ Deshacer'}</button></div>`}</div>`;}).join('');
+ document.querySelectorAll('[data-hdes]').forEach(b=>b.onclick=()=>pedirDeshacer(+b.dataset.hdes));
+}
+// Dónde está ahora cada paquete: los días de este cambio y los de los cambios que se hicieron después
+async function leerParaDeshacer(op,avisar){
+ const fs=new Set([op.fecha,...(op.fechas||[]),...op.rutas.map(r=>r.fecha)]);for(const o of estado.ops||[])if(o.id>op.id&&o.estado!=='deshecho'){for(const f of [o.fecha,...(o.fechas||[])])fs.add(f);for(const r of o.rutas)fs.add(r.fecha);}
+ const rs=[],det={};for(const f of [...fs].filter(Boolean))for(const r of await SX.rutas(f,ciudad))if(!rs.some(x=>x.id===r.id))rs.push(r);
+ const pend=rs.filter(r=>(r.total||r.parcelCount||0)>0||op.rutas.some(o=>String(o.id)===String(r.id))),tot=pend.length;let h=0;
+ const w=async()=>{while(pend.length){const r=pend.shift();det[r.id]=await SX.detalle(r.id);h++;avisar&&avisar(`Buscando dónde está cada paquete… ${h} de ${tot} rutas`);}};
+ await Promise.all([w(),w(),w(),w()]);return {rs,det};
+}
+let desPedido=0;
+async function pedirDeshacer(id){
+ const mio=++desPedido;
+ const op=(estado.ops||[]).find(o=>o.id===id);if(!op||trabajando)return;
+ const T=$('h-conf-txt'),si=$('h-si');si.disabled=true;T.innerHTML='<p class="sub">Buscando dónde está cada paquete…</p>';if(!$('h-conf').open)$('h-conf').showModal();
+ try{
+  const {rs,det}=await leerParaDeshacer(op,t=>{if(mio===desPedido)T.innerHTML=`<p class="sub">${esc(t)}</p>`;}),p=Logica.planDeshacer(op,rs,det);if(mio!==desPedido)return;
+  const li=(c,i,t)=>`<li><span class="ic ${c}">${i}</span><span>${t}</span></li>`,quita=p.quitar.filter(q=>!q.vuelve),luego=(estado.ops||[]).filter(o=>o.id>op.id&&o.estado!=='deshecho'&&o.rutas.some(r=>r.t.some(t=>op.rutas.some(x=>x.t.includes(t))))).length;
+  const pend=op.estado==='deshaciendo';
+  T.innerHTML=(p.nada&&!pend?'<p class="listo">✓ Todo está como antes. No hay nada que devolver.</p>':`<ul class="pasos">
+   ${p.n?li('ic-azul','↶',`Vuelven <b>${num(p.n)}</b> paquetes a su ruta de antes`):''}
+   ${p.crear.length?li('ic-amar','＋',`Se crean otra vez ${num(p.crear.length)} rutas que ya no están en SpeedX: ${p.crear.map(c=>esc(c.nombre)).join(', ')}`):''}
+   ${quita.length?li('ic-rojo','!',`Se quedan sin driver: ${quita.map(q=>esc(q.nombre)).join(', ')}`):''}
+   ${p.renombrar.length?li('ic-verde','✎',`${num(p.renombrar.length)} ${p.renombrar.length===1?'ruta recupera':'rutas recuperan'} su nombre`):''}</ul>`)
+   +(luego?`<p class="nota">Después de este cambio hiciste ${luego===1?'otro':luego+' más'} con estos paquetes. También se deshace para ellos.</p>`:'')
+   +(p.bloqueados.length?`<p class="nota">No se pueden devolver: ${p.bloqueados.map(b=>`${num(b.n)} de «${esc(b.nombre)}» (${esc(b.motivo)})`).join('; ')}.</p>`:'')
+   +(p.noEstan.length?`<details class="mas"><summary>${num(p.noEstan.length)} paquetes no están en ninguna ruta de esos días</summary><p class="sub" style="overflow-wrap:anywhere">${p.noEstan.map(esc).join(', ')}</p></details>`:'')
+   +'<p class="sub" style="margin-top:12px">Las rutas que queden en 0 no se borran. Deja la app abierta hasta que termine.</p>';
+  si.disabled=p.nada&&!pend;si.onclick=()=>{$('h-conf').close();hacerDeshacer(op);};
+ }catch(x){if(mio!==desPedido)return;if(x.config||x.sesion){$('h-conf').close();return;}T.innerHTML=`<p class="nota">${esc(x.message)}</p>`;}
+}
+$('h-no').onclick=()=>{desPedido++;$('h-conf').close();};
+const nombreTemp=n=>String(n).trim()+' R'+Date.now().toString(36).slice(-4);
+/** Crea una ruta vacía con el nombre de la que borraron. «temp» se guarda antes: si se corta, no crea dos. */
+async function crearRuta(fecha,temp,nombre,q){
+ const fin=diaAntes(fecha,-1),fac=(AREAS[ciudad]||{fac:ciudad}).fac;
+ const buscar=async()=>(((await sxReq('GET','/dms-api/route/list',{startTime:fecha,endTime:fin,sidx:'id',order:'desc',facilityCode:fac,size:'20',page:'1',routeName:temp}))||{}).content||[]).find(r=>r.name===temp);
+ let n=await buscar();
+ if(!n){
+  let {dspId,fleetId}=q||{};
+  if(!dspId||!fleetId){const r=rutas.find(x=>x.dspId&&x.fleetId)||(await SX.drivers(ciudad)).find(x=>x.dspId&&x.fleetId);if(!r)throw new Err('No encontré la flota de esta ciudad para crear la ruta otra vez.');({dspId,fleetId}=r);}
+  await sxReq('POST','/dms-api/route/addEmpty',null,{deliverDate:fecha,planDeliverDate:fecha,name:temp,dspId,fleetId});
+  for(let v=0;v<4&&!n;v++){await new Promise(ok=>setTimeout(ok,1200));n=await buscar();}
+ }
+ if(!n)throw new Err('SpeedX no mostró la ruta nueva. Toca «Continuar».');
+ await SX.renombrar(n.id,nombre);return n.id;
+}
+async function hacerDeshacer(op){
+ if(trabajando)return;trabajando=true;
+ const P=$('progreso');P.className='progreso';$('prog-titulo').textContent='Deshaciendo en SpeedX…';$('prog-aviso').classList.remove('hidden');show('prog-cerrar',false);show('prog-deshacer',false);show('progreso',true);$('prog-barra').style.width='3%';
+ const lineas=[];const log=t=>{lineas.push(t);$('log').textContent=lineas.join('\n');$('log').scrollTop=$('log').scrollHeight;$('prog-paso').textContent=t;};
+ let lock=null;try{lock=await navigator.wakeLock?.request('screen');}catch(e){}
+ const salir=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',salir);
+ let error='',fin='';
+ try{
+  op.estado='deshaciendo';op.error='';op.reponer=op.reponer||[];await guardarEstado(tocar(op));
+  log('Buscando dónde está cada paquete…');
+  const a=await leerParaDeshacer(op),p=Logica.planDeshacer(op,a.rs,a.det);
+  const tot=Math.max(1,p.crear.length+p.quitar.length+p.mover.length+p.renombrar.length+2);let h=0;const paso=()=>{h++;$('prog-barra').style.width=Math.min(96,Math.round(h/tot*100))+'%';};
+  for(const c of p.crear){const o=op.rutas[c.k];log(`Creando otra vez «${o.nombre}»…`);o.temp=o.temp||nombreTemp(o.nombre);await guardarEstado(tocar(op));o.nuevoId=await crearRuta(o.fecha||op.fecha,o.temp,o.nombre,o);await guardarEstado(tocar(op));paso();}
+  for(const q of p.quitar)if(q.vuelve&&!op.reponer.some(x=>x.id===q.id))op.reponer.push(q);
+  if(p.quitar.length)await guardarEstado(tocar(op));   // guardado antes: si se corta, «Continuar» devuelve el driver
+  for(const q of p.quitar){log(`Quitando el driver de «${q.nombre}» para poder mover…`);await ltDespachar(q.fecha,q,null);paso();}
+  for(const m of p.mover){const o=op.rutas[m.k];log(`${m.item_ids.length} paquete(s) de «${m.origen}» vuelven a «${o.nombre}»`);await SX.mover(m.origen_id,o.nuevoId||o.id,m.item_ids);paso();await new Promise(ok=>setTimeout(ok,500));}
+  for(const r of p.renombrar){log(`Nombre: ${r.de} → ${r.a}`);await SX.renombrar(r.id,r.a);paso();}
+  while(op.reponer.length){const q=op.reponer[0];log(`Devolviendo «${q.nombre}» a ${q.driver||'su driver'}…`);await ltDespachar(q.fecha,q,q.driverId);op.reponer.shift();await guardarEstado(tocar(op));}
+  log('Contando que no falte ninguno…');
+  const b=await leerParaDeshacer(op),f=Logica.planDeshacer(op,b.rs,b.det);
+  if(f.n)throw new Err(`${f.n} paquetes todavía no volvieron. Toca «Continuar».`);
+  const mal=f.bloqueados.reduce((s,x)=>s+x.n,0);
+  fin=`${num(f.yaEstan)} paquetes están en su ruta de antes.`+(mal?` ${num(mal)} no se pudieron devolver (ya salieron o su lote está sin finalizar).`:'')+(f.noEstan.length?` ${num(f.noEstan.length)} no están en ninguna ruta de esos días.`:'');
+  if(op.tipo==='repartir')marcarRepartidas(op.fecha,[...op.rutas.map(r=>r.id),...(op.hijas||[])],true);
+  if(op.tipo==='traer'){const d=(estado.dias||{})[op.fecha]||{},s=new Set(op.rutas.flatMap(r=>r.t).map(t=>String(t).toUpperCase()));if(d.traidos)d.traidos=d.traidos.map(x=>({...x,t:(x.t||[]).filter(t=>!s.has(String(t).toUpperCase()))})).filter(x=>x.t.length);}
+  op.estado='deshecho';op.nota=fin;log('LISTO. '+fin);await guardarEstado(tocar(op));
+ }catch(x){error=x.message;op.error=error;log('ERROR: '+error);try{await guardarEstado(tocar(op));}catch(e){}}
+ finally{trabajando=false;window.removeEventListener('beforeunload',salir);try{lock&&lock.release();}catch(e){}}
+ $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
+ if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo';$('prog-paso').textContent=error+(/Continuar/.test(error)?'':' En «Historial» toca «Continuar» para seguir donde quedó.');}
+ else{P.classList.add('listo-ok');$('prog-titulo').textContent='Deshecho ✔';$('prog-paso').textContent=fin;}
+ show('prog-cerrar',true);await cargar(true);pintarHistorial();
 }
 
 // ================================================= devolver paquetes de días anteriores a su día
@@ -2218,7 +2461,7 @@ function anotarTraidos(f,m){
  (d.traidos=d.traidos||[]).push({o:m.origen_id,n:m.origen,f:m.fecha||'',t:m.trackings||[]});
 }
 function traidosDe(f){const m=new Map();for(const x of ((((estado||{}).dias||{})[f]||{}).traidos||[]))for(const t of x.t||[])m.set(String(t).toUpperCase(),x);return m;}
-const noIniciada=r=>[null,undefined,'','NO_START'].includes(r.statStatus)&&!['IN_PROGRESS','COMPLETED','CANCELED','CANCELLED'].includes(r.status);
+const noIniciada=r=>!Logica.sinFinalizar(r)&&[null,undefined,'','NO_START'].includes(r.statStatus)&&!['IN_PROGRESS','COMPLETED','CANCELED','CANCELLED'].includes(r.status);
 const nPaq=r=>itemsDe(detalles,r).length||(r.total||r.parcelCount||0);
 let dev=null,devSel=new Set();
 function rutasDev(){return rutas.filter(r=>noIniciada(r)&&nPaq(r)>0).sort((a,b)=>String(a.name).localeCompare(String(b.name)));}
@@ -2304,13 +2547,14 @@ async function hacerDev(){
  const n=movs.reduce((s,m)=>s+m.n,0);if(!n)return;
  if(!confirm(`¿Devolver ${n} paquetes a sus rutas de días anteriores?\n\n${movs.map(m=>`${m.n} de ${m.origen} → ${m.destino}`).join('\n')}\n\nNo se borra ninguna ruta.`))return;
  trabajando=true;
- const P=$('progreso');P.className='progreso';$('prog-titulo').textContent='Devolviendo paquetes en SpeedX…';$('prog-aviso').classList.remove('hidden');
+ const P=$('progreso');P.className='progreso';let op=null;$('prog-titulo').textContent='Devolviendo paquetes en SpeedX…';$('prog-aviso').classList.remove('hidden');
  show('prog-cerrar',false);$('prog-barra').style.width='3%';
  const lineas=[];let hechos=0;const log=t=>{lineas.push(t);$('log').textContent=lineas.join('\n');$('prog-paso').textContent=t;};
  let lock=null;try{lock=await navigator.wakeLock?.request('screen');}catch(e){}
  const salir=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',salir);
  let error='';
  try{
+  op=await opDeMovs('devolver',D.fecha,movs,log);
   for(const m of movs){
    log(`Devolviendo ${m.n} paquete(s) de ${m.origen} → ${m.destino}`);
    await SX.mover(m.origen_id,m.destino_id,m.item_ids);
@@ -2326,8 +2570,7 @@ async function hacerDev(){
  $('prog-barra').style.width='100%';$('prog-aviso').classList.add('hidden');
  if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=`${error} Se devolvieron ${hechos} de ${n}. Lo que ya se movió quedó movido.`;}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=`Se devolvieron ${hechos} paquetes a su día.`;}
- show('prog-cerrar',true);dev=null;$('dev-res').innerHTML='';
- cargar(true);
+ dev=null;$('dev-res').innerHTML='';await cerrarOp(op,error,[]);
 }
 
 // ================================================= repartir entre drivers (por mapa)
@@ -2562,12 +2805,13 @@ $('rep-si').onclick=async()=>{
  const log=t=>{lineas.push(t);$('log').textContent=lineas.join('\n');$('prog-paso').textContent=t.trim();hechos++;$('prog-barra').style.width=Math.min(96,Math.round(hechos/tot*100))+'%';};
  let lock=null;try{lock=await navigator.wakeLock?.request('screen');}catch(e){}
  const salir=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',salir);
- let error='',avisos=[];
+ let error='',avisos=[],op=null;
  try{
   log('Revisando la ruta en SpeedX…');
   const d=await SX.detalle(A.rid);
   const ahora=new Set((d.items||[]).map(i=>i.trackingNo).filter(Boolean)),antes=new Set(A.items.map(i=>i.trackingNo));
   if(ahora.size!==antes.size||[...antes].some(t=>!ahora.has(t)))throw new Error('La ruta cambió desde que la abriste. Vuelve a leer las rutas y repártela otra vez.');
+  op=await abrirOp('repartir',fRep,[{r:rutas.find(r=>r.id===A.rid)||A.ruta,items:(d.items||[]).filter(i=>i.trackingNo)}]);
   let subs;
   if(A.partes.length>1){
    log(`Dividiendo en ${A.partes.length} áreas…`);
@@ -2578,7 +2822,7 @@ $('rep-si').onclick=async()=>{
    subs=Logica.emparejar(A.partes,conItems);
   }else subs=[{id:A.rid,name:A.ruta.name}];
   // se marcan YA, para que nada las vuelva a juntar aunque falte asignar algún driver
-  marcarRepartidas(fRep,[A.rid,...subs.filter(Boolean).map(s=>s.id)]);
+  marcarRepartidas(fRep,[A.rid,...subs.filter(Boolean).map(s=>s.id)]);op.hijas=subs.filter(Boolean).map(s=>s.id);
   try{await guardarEstado();}catch(e){avisos.push('No se pudo guardar la marca de repartida: '+e.message);}
   const ds=listaDrivers();
   for(let k=0;k<A.partes.length;k++){
@@ -2601,8 +2845,7 @@ $('rep-si').onclick=async()=>{
  for(const a of avisos)log('Aviso: '+a);
  if(error){P.classList.add('con-error');$('prog-titulo').textContent='Se detuvo con un error';$('prog-paso').textContent=error;}
  else{P.classList.add('listo-ok');$('prog-titulo').textContent='Terminado ✔';$('prog-paso').textContent=avisos.length?avisos.join(' '):'La ruta quedó repartida y con nombre en SpeedX.';}
- show('prog-cerrar',true);
- cargar(true);
+ await cerrarOp(op,error,[]);
 };
 
 // ================================================= lista de drivers
@@ -2666,7 +2909,7 @@ inicio();
    NO se borran: así «Deshacer» devuelve cada paquete a su ruta y su letra de antes. */
 const LT={sel:new Set(),corriendo:false};
 const LT_NO=/DELIVER|^LOADING$|COMPLET|CLOS|CANCEL|FINISH/i;
-const ltCambiable=r=>(r.total||r.parcelCount||0)>0&&!LT_NO.test(r.status||'');
+const ltCambiable=r=>!Logica.sinFinalizar(r)&&(r.total||r.parcelCount||0)>0&&!LT_NO.test(r.status||'');
 const ltSufijo=n=>{n=String(n||'').trim();return n.includes(':')?n.replace(/^[^:]*:[A-Za-z]{1,2}\s*/,'').trim():n;};
 const ltEstado=s=>({TO_BE_ACCEPTED:'Por aceptar',ACCEPTED:'Aceptada',PRE_LOADING:'Pre Loading',LOADING:'Cargando',DELIVERING:'Repartiendo',COMPLETED:'Terminada',ASSIGNED_TO_FLEET:'Sin driver',NEW:'Nueva'})[s]||s||'';
 const ltLetra=(a,c)=>`<span class="lt-letra${a?'':' sin'}${c?' '+c:''}" aria-label="${a?'Letra '+esc(a):'Sin letra'}">${esc(a||'–')}</span>`;
@@ -2784,6 +3027,11 @@ async function ltPasoCambio(h){
 }
 async function ltPasoDeshacer(h){
  const x=h.rutas.find(y=>!y.vuelto),dsp=y=>({dspId:y.o.dspId||h.dspId,fleetId:y.o.fleetId||h.fleetId});
+ if(!h.revisadas){
+  const hay=new Set((await SX.rutas(h.fecha,ciudad)).map(r=>String(r.id))),y=h.rutas.find(z=>!z.vuelto&&(z.movidos||[]).length&&!hay.has(String(z.o.id)));
+  if(y){y.temp=y.temp||nombreTemp(y.o.nombre);await guardarEstado();y.o.id=await crearRuta(h.fecha,y.temp,y.o.nombre,dsp(y));y.recreada=true;return `«${y.o.nombre}» ya no estaba en SpeedX (la borraron): se creó otra vez.`;}
+  h.revisadas=true;
+ }
  for(const p of (h.plan||[]).filter(p=>p.relleno&&p.id&&!p.vuelto&&!p.deshecho)){const y=h.rutas[p.de],its=((await SX.detalle(p.id).catch(()=>({})))||{}).items||[];const m=its.filter(i=>i.trackingNo===p.t);
   if(m.length){const o=await SX.detalle(y.o.id).catch(()=>null);if(o&&o.routeName){if(o.driverId)await ltDespachar(h.fecha,{id:y.o.id,...dsp(y)},null);await SX.mover(p.id,y.o.id,m.map(i=>i.id));}}p.deshecho=true;}
  if(!x){h.estado='deshecho';h.paso='deshecho';h.deshecho_en=Date.now();return 'Deshecho: cada ruta volvió a su letra de antes.';}
