@@ -25,7 +25,7 @@ const Dock = (() => {
   // Fallas que no son del paquete: se vuelve a intentar
   const reintentar = (m) => /scans at the same time|constraintviolation|could not execute statement|_idx\]|duplicate entry|deadlock|lock wait|http\s*5\d\d|timeout|tiempo de espera|sin conexi|network/i.test(String(m || ""));
   // Tracking completo, también los que terminan en letra (SPXBOS126915403848R, USPDPPS0000079124N). Si no calza, como antes.
-  const COMPLETO = /(?:^|[^A-Z0-9])(SPX[A-Z]{3}(?:\d{18}|\d{12})[A-Z]?|YWE\d{14}|GRO\d{8}|[A-Z]{7}\d{10}[A-Z])(?![A-Z0-9])/;
+  const COMPLETO = /(?:^|[^A-Z0-9])(SPX[A-Z]{3}(?:\d{18}|\d{12})[A-Z]?|YWE\d{14}|GRO\d{7,8}|SF\d{13}|USPDPPS\d{10}[A-Z])(?![A-Z0-9])/;
   function limpiar(t) {
     let s = String(t || "").toUpperCase().trim();
     const c = s.match(COMPLETO); if (c) return c[1];
@@ -34,9 +34,10 @@ const Dock = (() => {
     return s.replace(/[^A-Z0-9_-]/g, "");
   }
   const valido = (t) => t.length >= 8 && /\d{6}/.test(t);
-  // El portal solo toma códigos con letras al inicio (SPX…, YWE…, GRO…). Uno de solo números nunca entra y trababa la cola.
-  const deSpeedx = (t) => /[A-Z]{2,}[A-Z0-9]{8,}/.test(t) && t.match(/[A-Z]{2,}[A-Z0-9]{8,}/)[0] === t;
-  const AJENO = { ok: false, estado: "No es código de SpeedX", hacer: "Escanea el otro código de la etiqueta (SPX, YWE, GRO…).", ruta: "", codigo: "", msg: "" };
+  // Solo trackings de SpeedX completos: SPX + ciudad + 12 o 18 números, YWE, GRO, SF y USPDPPS. Todo lo demás se descarta.
+  const FORMATO = /^(SPX[A-Z]{3}(\d{18}|\d{12})[A-Z]?|YWE\d{14}|GRO\d{7,8}|SF\d{13}|USPDPPS\d{10}[A-Z])$/;
+  const deSpeedx = (t) => FORMATO.test(t), cortado = (t) => /^(SPX|YWE|GRO|USPDPPS)/.test(t) && !deSpeedx(t);
+  const AJENO = { ok: false, estado: "No es código de SpeedX", hacer: "No se tomó. Escanea el tracking que empieza con SPX, YWE o GRO.", ruta: "", codigo: "", msg: "" };
   const deLista = (txt) => [...new Set(String(txt || "").split(/[\s,;|]+/).map(limpiar).filter(valido))];
   // Un paquete por día: si se escanea otra vez se cuenta, y un "Left on dock" que ya entró no se pierde por un error posterior
   function guardar(lista, nueva) {
@@ -54,6 +55,6 @@ const Dock = (() => {
     }
     return l;
   }
-  return { deSpeedx, AJENO, delPortal, estado, reintentar, limpiar, valido, deLista, guardar };
+  return { deSpeedx, cortado, AJENO, delPortal, estado, reintentar, limpiar, valido, deLista, guardar };
 })();
 if (typeof module !== "undefined") module.exports = Dock;

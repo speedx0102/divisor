@@ -64,7 +64,7 @@ function teclado(on) { const s = $("scan"); s.setAttribute("inputmode", on ? "te
 $("teclado").onclick = () => teclado($("scan").getAttribute("inputmode") === "none");
 let espera;
 // Lectores que no mandan Enter: se recibe solo a las 90 milésimas (el lector escribe todo de golpe). Al escribir a mano hay que tocar OK.
-$("scan").addEventListener("input", () => { clearTimeout(espera); if ($("scan").getAttribute("inputmode") !== "none") return; const v = $("scan").value; if (Dock.limpiar(v).length >= 12) espera = setTimeout(() => { if ($("scan").value === v) recibir(); }, 90); });
+$("scan").addEventListener("input", () => { clearTimeout(espera); if ($("scan").getAttribute("inputmode") !== "none") return; const v = $("scan").value; if (v.trim().length >= 12 || Dock.deSpeedx(Dock.limpiar(v))) espera = setTimeout(() => { if ($("scan").value === v) recibir(); }, 90); });
 $("f-scan").onsubmit = (e) => { e.preventDefault(); recibir(); };
 document.addEventListener("click", (e) => { if (!e.target.closest("input,textarea,button,dialog,a,label")) enfocar(); });
 function mostrar(color, grande, trk, det, msg) {
@@ -73,7 +73,7 @@ function mostrar(color, grande, trk, det, msg) {
 }
 function recibir() {
   clearTimeout(espera); const t = Dock.limpiar($("scan").value); $("scan").value = ""; enfocar(); if (!t) return;
-  if (!Dock.valido(t)) { mostrar("rojo", "No se leyó bien", t, "Vuelve a escanear el código."); sonar(false); return; }
+  if (Dock.cortado(t)) { mostrar("rojo", "No se leyó completo", t, "Vuelve a escanear el código."); sonar(false); return; }
   if (!Dock.deSpeedx(t)) { mostrar("rojo", Dock.AJENO.estado, t, Dock.AJENO.hacer); sonar(false); return; }
   if (cola.some((x) => x.t === t)) return;
   cola.push({ t, h: Date.now() }); guardarCola(); mostrar("", "Enviando…", t); procesar();
@@ -121,11 +121,11 @@ setInterval(calentar, 15000); document.addEventListener("visibilitychange", cale
 // ---------- lista ----------
 let loteTotal = 0;
 $("lista").onclick = () => { $("lista-txt").value = ""; $("lista-txt").oninput(); $("d-lista").showModal(); };
-$("lista-txt").oninput = () => { const n = Dock.deLista($("lista-txt").value).length; $("lista-n").textContent = n + (n === 1 ? " tracking" : " trackings"); $("lista-si").disabled = !n; };
+$("lista-txt").oninput = () => { const todos = Dock.deLista($("lista-txt").value), n = todos.filter(Dock.deSpeedx).length, no = todos.length - n; $("lista-n").textContent = n + (n === 1 ? " tracking" : " trackings") + (no ? " · " + no + " no se toman: no son de SpeedX o están incompletos" : ""); $("lista-si").disabled = !n; };
 $("lista-no").onclick = () => $("d-lista").close();
 $("d-lista").addEventListener("close", enfocar);
 $("lista-si").onclick = () => {
-  const ts = Dock.deLista($("lista-txt").value).filter((t) => !cola.some((x) => x.t === t)); $("d-lista").close(); if (!ts.length) return;
+  const ts = Dock.deLista($("lista-txt").value).filter((t) => Dock.deSpeedx(t) && !cola.some((x) => x.t === t)); $("d-lista").close(); if (!ts.length) return;
   const h = Date.now(); cola.push(...ts.map((t) => ({ t, h, lote: 1 }))); loteTotal += ts.length; guardarCola(); mostrar("azul", ts.length + " en proceso", "", "Puedes ver el avance abajo."); procesar();
 };
 
