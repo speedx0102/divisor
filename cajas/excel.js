@@ -17,7 +17,7 @@ function preparar(filas, ciudad) {
   });
 }
 
-async function armarExcel(ExcelJS, { ciudad, filas, hoy, manana, momento }) {
+async function armarExcel(ExcelJS, { ciudad, filas, hoy, manana, rango: porRango, momento }) {
   const todas = preparar(filas, ciudad);
   const con = todas.filter((r) => r.conductor), sin = todas.filter((r) => !r.conductor && r.asignados > 0);
   // Dos personas distintas con el mismo nombre no se deben sumar juntas
@@ -50,7 +50,7 @@ async function armarExcel(ExcelJS, { ciudad, filas, hoy, manana, momento }) {
   });
   const suma = (l, k) => l.reduce((t, r) => t + (r[k] || 0), 0);
 
-  const H = hoja('Conductores', `Conductores y paquetes por área - ${ciudad}`, nota + ' "Se lleva" aparece cuando el conductor ya salió a ruta.', [24, 34, 24, 17, 16, 14, 18, 26], true);
+  const H = hoja('Conductores', `Conductores y paquetes por área - ${ciudad}${porRango ? ` - ${corta(hoy)}${manana === hoy ? '' : ` al ${corta(manana)}`}` : ''}`, nota + ' "Se lleva" aparece cuando el conductor ya salió a ruta.', [24, 34, 24, 17, 16, 14, 18, 26], true);
   const R = hoja('Rutas', 'Rutas con conductor', nota, [11, 34, 24, 46, 17, 22, 13, 13], true);
   const S = hoja('Sin conductor', 'Rutas sin conductor asignado', nota + ' No están sumadas en la hoja Conductores.', [11, 40, 22, 13], false);
 
@@ -63,8 +63,13 @@ async function armarExcel(ExcelJS, { ciudad, filas, hoy, manana, momento }) {
   R.autoFilter = `A4:H${fin}`; R.views = [{ state: 'frozen', ySplit: 4, showGridLines: false }];
 
   const cab = ['Área', 'Conductor', 'Compañía', `Asignados ${corta(hoy)}`, `Se lleva ${corta(hoy)}`, 'Diferencia', `Asignados ${corta(manana)}`, 'Estado hoy'], N = [4, 5, 6, 7];
+  if (porRango) cab.splice(3, 5, 'Asignados', 'Se lleva', 'Diferencia', 'Rutas', 'Estado');
   const rango = (c) => `Rutas!$${c}$5:$${c}$${fin}`;
   const fechaF = (f) => `DATE(${f.split('-').map(Number).join(',')})`;
+  // Con un rango se suma todo el periodo; con hoy y mañana, cada día va en su columna
+  const enFecha = (f) => porRango ? `${rango('E')},">="&${fechaF(hoy)},${rango('E')},"<="&${fechaF(manana)}` : `${rango('E')},${fechaF(f)}`;
+  const del = (l, f) => porRango ? l : l.filter((r) => r.fecha === f);
+  const septima = (l) => porRango ? l.length : suma(l, 'asignados');
   let n = 4; const totales = [], bloques = [];
   for (const area of [...new Set(con.map((r) => r.area))]) {
     const deArea = con.filter((r) => r.area === area);
@@ -72,19 +77,19 @@ async function armarExcel(ExcelJS, { ciudad, filas, hoy, manana, momento }) {
     const ini = n, grupos = {};
     deArea.forEach((r) => { (grupos[r.conductor + '|' + r.compania] ||= []).push(r); });
     Object.values(grupos).sort((a, b) => suma(b, 'asignados') - suma(a, 'asignados')).forEach((g) => {
-      const h = g.filter((r) => r.fecha === hoy), m = g.filter((r) => r.fecha === manana);
-      const s = (c, f) => `SUMIFS(${rango(c)},${rango('A')},$A${n},${rango('B')},$B${n},${rango('C')},$C${n},${rango('E')},${fechaF(f)})`;
+      const h = del(g, hoy), m = del(g, manana);
+      const s = (c, f) => `SUMIFS(${rango(c)},${rango('A')},$A${n},${rango('B')},$B${n},${rango('C')},$C${n},${enFecha(f)})`;
       const salidas = h.filter((r) => r.lleva !== null);
       // La diferencia solo cuenta las rutas que ya salieron
-      const dif = salidas.length ? { formula: `SUMIFS(${rango('G')},${rango('A')},$A${n},${rango('B')},$B${n},${rango('C')},$C${n},${rango('E')},${fechaF(hoy)},${rango('H')},">=0")-E${n}`, result: suma(salidas, 'asignados') - suma(salidas, 'lleva') } : null;
+      const dif = salidas.length ? { formula: `SUMIFS(${rango('G')},${rango('A')},$A${n},${rango('B')},$B${n},${rango('C')},$C${n},${enFecha(hoy)},${rango('H')},">=0")-E${n}`, result: suma(salidas, 'asignados') - suma(salidas, 'lleva') } : null;
       fila(H, n, [area, g[0].conductor, g[0].compania, { formula: s('G', hoy), result: suma(h, 'asignados') },
         salidas.length ? { formula: s('H', hoy), result: suma(h, 'lleva') } : null, dif,
-        { formula: s('G', manana), result: suma(m, 'asignados') }, [...new Set(h.map((r) => r.estado))].join(' / ') || 'Solo mañana'], null, N);
+        { formula: porRango ? s('G', hoy).replace(/^SUMIFS\([^,]+,/, 'COUNTIFS(') : s('G', manana), result: septima(m) }, [...new Set(h.map((r) => r.estado))].join(' / ') || 'Solo mañana'], null, N);
       n++;
     });
     const cuantos = n - ini;
-    const h = deArea.filter((r) => r.fecha === hoy), sal = h.filter((r) => r.lleva !== null), m = deArea.filter((r) => r.fecha === manana);
-    const v = [suma(h, 'asignados'), suma(h, 'lleva'), suma(sal, 'asignados') - suma(sal, 'lleva'), suma(m, 'asignados')];
+    const h = del(deArea, hoy), sal = h.filter((r) => r.lleva !== null), m = del(deArea, manana);
+    const v = [suma(h, 'asignados'), suma(h, 'lleva'), suma(sal, 'asignados') - suma(sal, 'lleva'), septima(m)];
     fila(H, n, [`Total ${area}`, cuantos === 1 ? "1 conductor" : `${cuantos} conductores`, '', ...['D', 'E', 'F', 'G'].map((c, i) => ({ formula: `SUM(${c}${ini}:${c}${n - 1})`, result: v[i] })), ''], 'tot', N);
     totales.push(n); bloques.push(v); n += 2;
   }
@@ -95,11 +100,11 @@ async function armarExcel(ExcelJS, { ciudad, filas, hoy, manana, momento }) {
     fila(H, n++, ['Por compañía', '', '', ...cab.slice(3, 5), '', cab[6], ''], 'cab', N);
     for (const co of [...new Set(con.map((r) => r.compania))].sort()) {
       const l = con.filter((r) => r.compania === co);
-      const s = (c, f) => ({ formula: `SUMIFS(${rango(c)},${rango('C')},$A${n},${rango('E')},${fechaF(f)})`, result: suma(l.filter((r) => r.fecha === f), c === 'G' ? 'asignados' : 'lleva') });
-      fila(H, n, [co, `${new Set(l.map((r) => r.conductor)).size} conductores`, '', s('G', hoy), s('H', hoy), '', s('G', manana), ''], null, N);
+      const s = (c, f) => ({ formula: `SUMIFS(${rango(c)},${rango('C')},$A${n},${enFecha(f)})`, result: suma(del(l, f), c === 'G' ? 'asignados' : 'lleva') });
+      fila(H, n, [co, `${new Set(l.map((r) => r.conductor)).size} conductores`, '', s('G', hoy), s('H', hoy), '', porRango ? { formula: `COUNTIFS(${rango('C')},$A${n},${enFecha(hoy)})`, result: l.length } : s('G', manana), ''], null, N);
       n++;
     }
-  } else H.getCell('A4').value = 'No hay rutas con conductor asignado para hoy ni mañana.';
+  } else H.getCell('A4').value = 'No hay rutas con conductor asignado en esas fechas.';
 
   fila(S, 4, ['Área', 'Ruta en SpeedX', 'Situación', 'Paquetes'], 'cab', [4]);
   sin.forEach((r, i) => fila(S, 5 + i, [r.area, r.ruta, r.estado === 'Lote sin finalizar' ? r.estado : 'Sin conductor', r.asignados], null, [4]));

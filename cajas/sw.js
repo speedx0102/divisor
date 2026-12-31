@@ -1,5 +1,5 @@
 // Abre aunque la señal esté mala. Siempre busca primero la versión nueva.
-const CACHE = "aflex-cajas-v4", BASE = ["./", "./index.html", "./speedx.js?v=4", "./excel.js?v=4", "./app.js?v=4", "./estilo.css?v=4", "./manifest.webmanifest", "./iconos/icon-192.png", "../pda/vendor/exceljs.min.js"];
+const CACHE = "aflex-cajas-v5", BASE = ["./", "./index.html", "./speedx.js?v=5", "./excel.js?v=5", "./app.js?v=5", "./estilo.css?v=5", "./manifest.webmanifest", "./iconos/icon-192.png", "../pda/vendor/exceljs.min.js"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("aflex-cajas-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

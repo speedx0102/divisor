@@ -8,7 +8,7 @@ Necesita la función de Supabase `divisor-rutas` (ver GUIA.txt en el zip). Esta 
 
 ## AFLEX Cajas (`cajas/`)
 
-Dice qué cajas sortear para las rutas elegidas. Se abre en: https://speedx0102.github.io/divisor/cajas/
+Dice qué cajas sortear para las rutas elegidas, de un día o de un rango de hasta 31 días. Se abre en: https://speedx0102.github.io/divisor/cajas/
 
 Usa el Worker de Cloudflare `aflex-cajas` (solo lectura; el código está en `cajas/conexion-worker.js`). No guarda contraseñas.
 
