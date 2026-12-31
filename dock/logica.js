@@ -34,6 +34,9 @@ const Dock = (() => {
     return s.replace(/[^A-Z0-9_-]/g, "");
   }
   const valido = (t) => t.length >= 8 && /\d{6}/.test(t);
+  // El portal solo toma códigos con letras al inicio (SPX…, YWE…, GRO…). Uno de solo números nunca entra y trababa la cola.
+  const deSpeedx = (t) => /[A-Z]{2,}[A-Z0-9]{8,}/.test(t) && t.match(/[A-Z]{2,}[A-Z0-9]{8,}/)[0] === t;
+  const AJENO = { ok: false, estado: "No es código de SpeedX", hacer: "Escanea el otro código de la etiqueta (SPX, YWE, GRO…).", ruta: "", codigo: "", msg: "" };
   const deLista = (txt) => [...new Set(String(txt || "").split(/[\s,;|]+/).map(limpiar).filter(valido))];
   // Un paquete por día: si se escanea otra vez se cuenta, y un "Left on dock" que ya entró no se pierde por un error posterior
   function guardar(lista, nueva) {
@@ -51,6 +54,6 @@ const Dock = (() => {
     }
     return l;
   }
-  return { delPortal, estado, reintentar, limpiar, valido, deLista, guardar };
+  return { deSpeedx, AJENO, delPortal, estado, reintentar, limpiar, valido, deLista, guardar };
 })();
 if (typeof module !== "undefined") module.exports = Dock;

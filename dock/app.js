@@ -74,13 +74,21 @@ function mostrar(color, grande, trk, det, msg) {
 function recibir() {
   clearTimeout(espera); const t = Dock.limpiar($("scan").value); $("scan").value = ""; enfocar(); if (!t) return;
   if (!Dock.valido(t)) { mostrar("rojo", "No se leyó bien", t, "Vuelve a escanear el código."); sonar(false); return; }
+  if (!Dock.deSpeedx(t)) { mostrar("rojo", Dock.AJENO.estado, t, Dock.AJENO.hacer); sonar(false); return; }
   if (cola.some((x) => x.t === t)) return;
   cola.push({ t, h: Date.now() }); guardarCola(); mostrar("", "Enviando…", t); procesar();
 }
 function guardarCola() { ls.set("cola", cola); pintarCola(); }
 function pintarCola() { $("cola").textContent = memoriaLlena ? "La memoria del aparato está llena: exporta el Excel y borra datos." : cola.length ? cola.length + (cola.length === 1 ? " paquete en espera" : " paquetes en espera") + (aviso ? " · " + aviso : "") : ""; }
+// Lo que el portal no puede tomar sale de la cola y queda en la lista como error, para que no trabe a los demás
+function apartar(x) {
+  const i = cola.indexOf(x); if (i < 0) return; cola.splice(i, 1);
+  const d = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(x.h)), l = ls.get("dia_" + d, []);
+  Dock.guardar(l, { t: x.t, h: x.h, por: sesion?.nombre || "", ...Dock.AJENO }); ls.set("dia_" + d, l); ls.set("cola", cola);
+}
 let vuelta;
 async function procesar() {
+  if (!trabajando && sesion) { const malos = cola.filter((x) => !Dock.deSpeedx(x.t)); if (malos.length) { malos.forEach(apartar); mostrar("rojo", Dock.AJENO.estado, malos.at(-1).t, Dock.AJENO.hacer); guardarCola(); pintar(); } }
   if (trabajando || !sesion || !cola.length) return; trabajando = true; clearTimeout(vuelta); aviso = ""; let pausa = 15000;
   try {
     while (cola.length && sesion) {
